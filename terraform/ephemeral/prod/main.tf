@@ -84,7 +84,7 @@ locals {
     { key = "TWILIO_API_KEY_SECRET", value = var.twilio_api_key_secret, type = "SECRET", scope = "RUN_TIME" },
   ]
 
-  # Organisation module kill switch — must stay in sync with infra/web-build/prod.env.
+  # Organisation module kill switch — must stay in sync with web-build/prod.env.
   org_module_hidden_env_web = var.org_module_hidden ? [
     { key = "NEXT_PUBLIC_FORCE_ORG_MODULE", value = "hidden", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
   ] : []
@@ -161,7 +161,7 @@ locals {
       kind            = "service"
       source_dir      = "/"
       dockerfile_path = "apps/web/Dockerfile"
-      # web is prebuilt in CI (build args from infra/web-build/prod.env) and pushed
+      # web is prebuilt in CI (build args from web-build/prod.env) and pushed
       # to DOCR, so it inherits var.app_deploy_source like the other components.
       # The NEXT_PUBLIC_* env entries below now act as RUN_TIME values.
       http_port         = 3000

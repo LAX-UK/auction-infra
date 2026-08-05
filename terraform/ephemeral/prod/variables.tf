@@ -58,7 +58,7 @@ variable "app_git_branch" {
 # Default "github" keeps the current build-on-DO behavior so applying this change is inert.
 # Set to "image" (TF_VAR_app_deploy_source=image) ONLY after the DOCR registry exists and CI
 # has pushed every component image at least once, otherwise app create/update fails on a
-# missing image. See infra/terraform/BOOTSTRAP.md.
+# missing image. See terraform/BOOTSTRAP.md.
 variable "app_deploy_source" {
   type        = string
   default     = "github"

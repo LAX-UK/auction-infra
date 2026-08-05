@@ -1,0 +1,14 @@
+title = "LAX auction infrastructure"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Terraform metadata and known public identifiers"
+paths = [
+  '''(^|/)\.terraform/''',
+]
+regexes = [
+  # Public GA4 environment key name in Terraform maps, not a secret value.
+  '''GA4_MEASUREMENT_ID''',
+]

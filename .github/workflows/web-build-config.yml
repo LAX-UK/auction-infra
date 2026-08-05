@@ -1,0 +1,40 @@
+name: Web build configuration
+
+on:
+  pull_request:
+    paths:
+      - web-build/**
+      - terraform/ephemeral/**
+      - .github/workflows/web-build-config.yml
+  push:
+    branches: [main]
+    paths:
+      - web-build/**
+      - terraform/ephemeral/**
+      - .github/workflows/web-build-config.yml
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: [test, prod]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify public web origin matches Terraform
+        env:
+          ENVIRONMENT: ${{ matrix.environment }}
+        run: |
+          set -euo pipefail
+          env_file="web-build/${ENVIRONMENT}.env"
+          tf_file="terraform/ephemeral/${ENVIRONMENT}/main.tf"
+          env_origin="$(awk -F= '$1 == "NEXT_PUBLIC_WEB_ORIGIN" { print substr($0, index($0, "=") + 1); exit }' "$env_file")"
+          tf_origin="$(awk '/^[[:space:]]*web_origin[[:space:]]*=/ { line=$0; sub(/^[^"]*"/, "", line); sub(/".*$/, "", line); print line; exit }' "$tf_file")"
+          if [[ -z "$env_origin" || -z "$tf_origin" || "$env_origin" != "$tf_origin" ]]; then
+            echo "::error::NEXT_PUBLIC_WEB_ORIGIN mismatch: ${env_origin:-missing} vs ${tf_origin:-missing}"
+            exit 1
+          fi
+          echo "web origin OK: $env_origin"

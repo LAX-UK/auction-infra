@@ -243,7 +243,7 @@ When you are ready for Slack alerts:
 1. Install **Slack** in Sentry → **Settings → Integrations** and connect `#alerts-engineering`.
 2. Copy the Slack **channel ID** (`C…`) from the channel About tab.
 3. Set `SENTRY_SLACK_CHANNEL_ID` on the `test` and/or `prod` GitHub environment.
-4. Re-apply `infra/terraform/sentry/{env}` — alert rules are created on the next plan/apply.
+4. Re-apply `terraform/sentry/{env}` — alert rules are created on the next plan/apply.
 
 For prod paging, also install **PagerDuty** in Sentry and set `PAGERDUTY_INTEGRATION_KEY` on the `prod` environment.
 
@@ -257,7 +257,7 @@ gh secret set PAGERDUTY_INTEGRATION_KEY --env prod   # prod only, when paging is
 
 ### Apply order
 
-Sentry now lives in **`infra/terraform/sentry/{prod,test}`** (state keys
+Sentry now lives in **`terraform/sentry/{prod,test}`** (state keys
 `sentry-prod/terraform.tfstate`, `sentry-test/terraform.tfstate`). Apply **after**
 `persistent/{env}` and **before** `ephemeral/{env}` so DSN outputs can be consumed
 via `terraform_remote_state`.
@@ -298,8 +298,8 @@ Set these after the matching **ephemeral** stack has created the App Platform ap
 
 | Secret | GitHub environment | Source |
 | --- | --- | --- |
-| `DO_TEST_APP_ID` | `test` | `terraform output -raw app_id` from `infra/terraform/ephemeral/test` |
-| `DO_PROD_APP_ID` | `prod` | `terraform output -raw app_id` from `infra/terraform/ephemeral/prod` |
+| `DO_TEST_APP_ID` | `test` | `terraform output -raw app_id` from `terraform/ephemeral/test` |
+| `DO_PROD_APP_ID` | `prod` | `terraform output -raw app_id` from `terraform/ephemeral/prod` |
 
 The repository must also expose **`DIGITALOCEAN_TOKEN`** to those jobs (see
 **§1. DigitalOcean API token** above); the workflows read `secrets.DIGITALOCEAN_TOKEN`.
@@ -308,10 +308,10 @@ Example (from a machine with `gh` logged in and Terraform initialized against th
 
 ```sh
 # Test app id → GitHub environment `test`
-gh secret set DO_TEST_APP_ID --env test --body "$(cd infra/terraform/ephemeral/test && terraform output -raw app_id)"
+gh secret set DO_TEST_APP_ID --env test --body "$(cd terraform/ephemeral/test && terraform output -raw app_id)"
 
 # Prod app id → GitHub environment `prod` (after prod ephemeral exists)
-gh secret set DO_PROD_APP_ID --env prod --body "$(cd infra/terraform/ephemeral/prod && terraform output -raw app_id)"
+gh secret set DO_PROD_APP_ID --env prod --body "$(cd terraform/ephemeral/prod && terraform output -raw app_id)"
 ```
 
 Or copy the UUID from **DigitalOcean → Apps → your app** (id appears in the app URL) and paste into **GitHub → Settings → Environments → `test` / `prod` → Add secret**.
@@ -379,10 +379,10 @@ By default App Platform builds **every** component from source on each deploy
 **DigitalOcean Container Registry (DOCR)**, and App Platform only **pulls** them.
 
 `web` bakes `NEXT_PUBLIC_*` at build time. Public values live in
-[`infra/web-build/<env>.env`](../../web-build/README.md); GitHub vars/secrets supply
+[`web-build/<env>.env`](../web-build/README.md); GitHub vars/secrets supply
 the rest (GTM, Turnstile site key, optional Sentry client DSN). CI validates that
-`NEXT_PUBLIC_WEB_ORIGIN` matches the Terraform `local.web_origin` before every web
-build.
+`NEXT_PUBLIC_WEB_ORIGIN` matches the Terraform `local.web_origin` before the
+configuration is merged.
 
 The Terraform default is still `deploy_source = "github"` until you opt in via repo
 variables. Everything below runs through **`Terraform apply {test,prod}`** and

@@ -34,7 +34,7 @@ resource "digitalocean_project_resources" "managed_stack" {
   lifecycle {
     precondition {
       condition     = local.do_project_id != ""
-      error_message = "Could not resolve the DO project id. Set TF_VAR_digitalocean_project_id, apply infra/terraform/persistent/prod so remote state exports digitalocean_project_id, or create a project named \"lax-prod-project\" (Terraform persistent stack)."
+      error_message = "Could not resolve the DO project id. Set TF_VAR_digitalocean_project_id, apply terraform/persistent/prod so remote state exports digitalocean_project_id, or create a project named \"lax-prod-project\" (Terraform persistent stack)."
     }
   }
 

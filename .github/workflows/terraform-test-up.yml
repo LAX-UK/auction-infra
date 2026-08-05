@@ -1,0 +1,85 @@
+name: Terraform test up
+on: workflow_dispatch
+concurrency:
+  group: terraform-test-ephemeral
+  cancel-in-progress: false
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    environment: test
+    env:
+      DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+      TF_VAR_digitalocean_token: ${{ secrets.DIGITALOCEAN_TOKEN }}
+      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_sentry_auth_token: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      TF_VAR_better_auth_secret: ${{ secrets.BETTER_AUTH_SECRET }}
+      TF_VAR_check_in_token_secret: ${{ secrets.CHECK_IN_TOKEN_SECRET }}
+      TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
+      TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      TF_VAR_spaces_access_key_id: ${{ secrets.MEDIA_SPACES_ACCESS_KEY_ID }}
+      TF_VAR_spaces_secret_access_key: ${{ secrets.MEDIA_SPACES_SECRET_ACCESS_KEY }}
+      TF_VAR_shopify_webhook_secret: ${{ secrets.SHOPIFY_WEBHOOK_SECRET }}
+      TF_VAR_wordpress_webhook_secret: ${{ secrets.WORDPRESS_WEBHOOK_SECRET }}
+      TF_VAR_postmark_server_token: ${{ secrets.POSTMARK_SERVER_TOKEN }}
+      TF_VAR_postmark_webhook_basic_auth: ${{ secrets.POSTMARK_WEBHOOK_BASIC_AUTH }}
+      TF_VAR_email_unsubscribe_secret: ${{ secrets.EMAIL_UNSUBSCRIBE_SECRET }}
+      TF_VAR_zoho_campaigns_api_key: ${{ secrets.ZOHO_CAMPAIGNS_API_KEY }}
+      TF_VAR_zoho_campaigns_list_key: ${{ secrets.ZOHO_CAMPAIGNS_LIST_KEY }}
+      TF_VAR_ops_alert_email: ${{ secrets.OPS_ALERT_EMAIL }}
+      TF_VAR_stripe_secret_key: ${{ secrets.STRIPE_SECRET_KEY }}
+      TF_VAR_stripe_publishable_key: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+      TF_VAR_vapid_public_key: ${{ secrets.VAPID_PUBLIC_KEY }}
+      TF_VAR_vapid_private_key: ${{ secrets.VAPID_PRIVATE_KEY }}
+      TF_VAR_veriff_api_key: ${{ secrets.VERIFF_API_KEY }}
+      TF_VAR_veriff_shared_secret: ${{ secrets.VERIFF_SHARED_SECRET }}
+      TF_VAR_twilio_account_sid: ${{ secrets.TWILIO_ACCOUNT_SID }}
+      TF_VAR_twilio_verify_service_sid: ${{ secrets.TWILIO_VERIFY_SERVICE_SID }}
+      TF_VAR_twilio_api_key_sid: ${{ secrets.TWILIO_API_KEY_SID }}
+      TF_VAR_twilio_api_key_secret: ${{ secrets.TWILIO_API_KEY_SECRET }}
+      TF_VAR_stripe_connect_webhook_secret: ${{ secrets.STRIPE_CONNECT_WEBHOOK_SECRET }}
+      TF_VAR_stripe_transfers_webhook_secret: ${{ secrets.STRIPE_TRANSFERS_WEBHOOK_SECRET }}
+      TF_VAR_stripe_payments_webhook_secret: ${{ secrets.STRIPE_PAYMENTS_WEBHOOK_SECRET }}
+      TF_VAR_cron_internal_secret: ${{ secrets.CRON_INTERNAL_SECRET }}
+      TF_VAR_ops_support_email: ${{ secrets.OPS_SUPPORT_EMAIL }}
+      TF_VAR_ops_oncall_email: ${{ secrets.OPS_ONCALL_EMAIL }}
+      TF_VAR_admin_email_address: ${{ secrets.ADMIN_EMAIL_ADDRESS }}
+      TF_VAR_xero_client_id: ${{ secrets.XERO_CLIENT_ID }}
+      TF_VAR_xero_client_secret: ${{ secrets.XERO_CLIENT_SECRET }}
+      TF_VAR_xero_redirect_uri: ${{ secrets.XERO_REDIRECT_URI }}
+      TF_VAR_xero_webhook_key: ${{ secrets.XERO_WEBHOOK_KEY }}
+      TF_VAR_xero_post_connect_web_redirect: ${{ secrets.XERO_POST_CONNECT_WEB_REDIRECT }}
+      TF_VAR_auth_dek_key: ${{ secrets.AUTH_DEK_KEY }}
+      TF_VAR_turnstile_secret_key: ${{ secrets.TURNSTILE_SECRET_KEY }}
+      TF_VAR_turnstile_site_key: ${{ secrets.TURNSTILE_SITE_KEY }}
+      TF_VAR_verify_origin: "true"
+      TF_VAR_csp_enforce: "0"
+      TF_VAR_next_public_csp_report_uri: ${{ secrets.NEXT_PUBLIC_CSP_REPORT_URI }}
+      DATABASE_URL_OWNER: ${{ secrets.DATABASE_URL_OWNER }}
+      JWKS_SNAPSHOT_KEY_TEST: ${{ secrets.JWKS_SNAPSHOT_KEY_TEST }}
+      SPACES_ACCESS_KEY_ID: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+      SPACES_SECRET_ACCESS_KEY: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/ephemeral/test
+          spaces-access-key-id: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+          spaces-secret-access-key: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+      - uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/ephemeral/test
+          state-key: ephemeral-test
+      - run: pnpm tsx scripts/jwks-restore.ts test
+      - run: pnpm db:seed
+      - run: |
+          curl --fail https://test.lax.bid/
+          curl --fail https://test-api.lax.bid/health/ready
+          curl --fail https://test-auth.lax.bid/health/ready
+          curl --fail https://test-ws.lax.bid/health/ready

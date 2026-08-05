@@ -139,8 +139,8 @@ resource "cloudflare_ruleset" "zone_auth_waf" {
 # Production protection is prioritized: this rule guards the highest-stakes auth endpoints
 # (sign-up and email-verification) which are the realistic edge attack surface
 # (account-creation abuse, email-bombing). Lower-priority paths
-# (/.well-known/*, /webhooks/postmark) are protected at the app layer instead — see
-# apps/api/src/middleware/rate-limit.ts and docs/integrations/cloudflare.md.
+# (/.well-known/*, /webhooks/postmark) are protected at the app layer instead.
+# The corresponding middleware lives in the private application repository.
 # When the zone is upgraded to Pro (10 rules), restore the per-path rules from
 # git history (commit a8027e39) and reference postmark_webhook_rpm again.
 resource "cloudflare_ruleset" "zone_rate_limits" {
@@ -148,7 +148,7 @@ resource "cloudflare_ruleset" "zone_rate_limits" {
 
   zone_id     = data.cloudflare_zone.this.id
   name        = "lax-${var.environment}-rate-limits"
-  description = "Auth abuse guard (Free-plan single-rule budget; see docs/integrations/cloudflare.md)."
+  description = "Auth abuse guard for the Free-plan single-rule budget."
   kind        = "zone"
   phase       = "http_ratelimit"
 

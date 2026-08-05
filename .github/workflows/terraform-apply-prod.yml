@@ -1,0 +1,127 @@
+name: Terraform apply prod
+on:
+  workflow_dispatch:
+    inputs:
+      layer:
+        type: choice
+        required: true
+        options: [persistent, sentry, ephemeral]
+      confirmation:
+        required: true
+        description: Type APPLY-PROD
+      app_git_branch:
+        description: "Ephemeral only — Git branch App Platform builds from (must exist)."
+        type: string
+        default: release
+        required: false
+concurrency:
+  group: terraform-prod-${{ inputs.layer }}
+  cancel-in-progress: false
+jobs:
+  apply:
+    if: inputs.confirmation == 'APPLY-PROD'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: prod
+    env:
+      DIGITALOCEAN_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+      TF_VAR_digitalocean_token: ${{ secrets.DIGITALOCEAN_TOKEN }}
+      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_cloudflare_account_id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      TF_VAR_sentry_auth_token: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      TF_VAR_github_integration_id: ${{ secrets.SENTRY_GITHUB_INTEGRATION_ID }}
+      SENTRY_GITHUB_INTEGRATION_ID: ${{ secrets.SENTRY_GITHUB_INTEGRATION_ID }}
+      TF_VAR_better_auth_secret: ${{ secrets.BETTER_AUTH_SECRET }}
+      TF_VAR_check_in_token_secret: ${{ secrets.CHECK_IN_TOKEN_SECRET }}
+      TF_VAR_google_client_id: ${{ secrets.GOOGLE_CLIENT_ID }}
+      TF_VAR_google_client_secret: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      TF_VAR_spaces_access_key_id: ${{ secrets.MEDIA_SPACES_ACCESS_KEY_ID }}
+      TF_VAR_spaces_secret_access_key: ${{ secrets.MEDIA_SPACES_SECRET_ACCESS_KEY }}
+      TF_VAR_shopify_webhook_secret: ${{ secrets.SHOPIFY_WEBHOOK_SECRET }}
+      TF_VAR_wordpress_webhook_secret: ${{ secrets.WORDPRESS_WEBHOOK_SECRET }}
+      TF_VAR_postmark_server_token: ${{ secrets.POSTMARK_SERVER_TOKEN }}
+      TF_VAR_postmark_webhook_basic_auth: ${{ secrets.POSTMARK_WEBHOOK_BASIC_AUTH }}
+      TF_VAR_email_unsubscribe_secret: ${{ secrets.EMAIL_UNSUBSCRIBE_SECRET }}
+      TF_VAR_zoho_campaigns_api_key: ${{ secrets.ZOHO_CAMPAIGNS_API_KEY }}
+      TF_VAR_zoho_campaigns_list_key: ${{ secrets.ZOHO_CAMPAIGNS_LIST_KEY }}
+      TF_VAR_brevo_api_key: ${{ secrets.BREVO_API_KEY }}
+      TF_VAR_brevo_webhook_secret: ${{ secrets.BREVO_WEBHOOK_SECRET }}
+      TF_VAR_brevo_list_id: ${{ vars.BREVO_LIST_ID }}
+      TF_VAR_ops_alert_email: ${{ secrets.OPS_ALERT_EMAIL }}
+      TF_VAR_stripe_secret_key: ${{ secrets.STRIPE_SECRET_KEY }}
+      TF_VAR_stripe_publishable_key: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+      TF_VAR_vapid_public_key: ${{ secrets.VAPID_PUBLIC_KEY }}
+      TF_VAR_vapid_private_key: ${{ secrets.VAPID_PRIVATE_KEY }}
+      TF_VAR_veriff_api_key: ${{ secrets.VERIFF_API_KEY }}
+      TF_VAR_veriff_shared_secret: ${{ secrets.VERIFF_SHARED_SECRET }}
+      TF_VAR_twilio_account_sid: ${{ secrets.TWILIO_ACCOUNT_SID }}
+      TF_VAR_twilio_verify_service_sid: ${{ secrets.TWILIO_VERIFY_SERVICE_SID }}
+      TF_VAR_twilio_api_key_sid: ${{ secrets.TWILIO_API_KEY_SID }}
+      TF_VAR_twilio_api_key_secret: ${{ secrets.TWILIO_API_KEY_SECRET }}
+      TF_VAR_stripe_connect_webhook_secret: ${{ secrets.STRIPE_CONNECT_WEBHOOK_SECRET }}
+      TF_VAR_stripe_transfers_webhook_secret: ${{ secrets.STRIPE_TRANSFERS_WEBHOOK_SECRET }}
+      TF_VAR_stripe_payments_webhook_secret: ${{ secrets.STRIPE_PAYMENTS_WEBHOOK_SECRET }}
+      TF_VAR_cron_internal_secret: ${{ secrets.CRON_INTERNAL_SECRET }}
+      TF_VAR_kyc_threshold_amount: "1000"
+      TF_VAR_kyc_threshold_currency: "GBP"
+      TF_VAR_ops_support_email: ${{ secrets.OPS_SUPPORT_EMAIL }}
+      TF_VAR_ops_oncall_email: ${{ secrets.OPS_ONCALL_EMAIL }}
+      TF_VAR_admin_email_address: ${{ secrets.ADMIN_EMAIL_ADDRESS }}
+      TF_VAR_xero_client_id: ${{ secrets.XERO_CLIENT_ID }}
+      TF_VAR_xero_client_secret: ${{ secrets.XERO_CLIENT_SECRET }}
+      TF_VAR_xero_redirect_uri: ${{ secrets.XERO_REDIRECT_URI }}
+      TF_VAR_xero_webhook_key: ${{ secrets.XERO_WEBHOOK_KEY }}
+      TF_VAR_xero_default_revenue_account_code: "200"
+      TF_VAR_xero_default_tax_type: "NONE"
+      TF_VAR_xero_invoice_due_days: "14"
+      TF_VAR_xero_invoice_blocking: "false"
+      TF_VAR_xero_post_connect_web_redirect: ${{ secrets.XERO_POST_CONNECT_WEB_REDIRECT }}
+      TF_VAR_xero_use_legal_entity_contact: "false"
+      TF_VAR_xero_payout_bill_account_code: "400"
+      TF_VAR_auth_dek_key: ${{ secrets.AUTH_DEK_KEY }}
+      TF_VAR_turnstile_secret_key: ${{ secrets.TURNSTILE_SECRET_KEY }}
+      TF_VAR_turnstile_site_key: ${{ secrets.TURNSTILE_SITE_KEY }}
+      TF_VAR_verify_origin: "true"
+      TF_VAR_csp_enforce: ${{ secrets.CSP_ENFORCE || '0' }}
+      TF_VAR_next_public_csp_report_uri: ${{ secrets.NEXT_PUBLIC_CSP_REPORT_URI }}
+      TF_VAR_next_public_gtm_id: ${{ vars.NEXT_PUBLIC_GTM_ID }}
+      TF_VAR_marketing_attribution_enabled: ${{ vars.MARKETING_ATTRIBUTION_ENABLED || 'false' }}
+      TF_VAR_next_public_marketing_attribution_enabled: ${{ vars.NEXT_PUBLIC_MARKETING_ATTRIBUTION_ENABLED || 'false' }}
+      TF_VAR_meta_pixel_id: ${{ secrets.META_PIXEL_ID }}
+      TF_VAR_meta_capi_access_token: ${{ secrets.META_CAPI_ACCESS_TOKEN }}
+      TF_VAR_meta_capi_test_event_code: ${{ secrets.META_CAPI_TEST_EVENT_CODE }}
+      TF_VAR_ga4_measurement_id: ${{ vars.GA4_MEASUREMENT_ID }}
+      TF_VAR_slack_channel_id: ${{ secrets.SENTRY_SLACK_CHANNEL_ID }}
+      TF_VAR_pagerduty_integration_key: ${{ secrets.PAGERDUTY_INTEGRATION_KEY }}
+      TF_VAR_sentry_release: ${{ github.sha }}
+      # --- Prebuilt-image deploys (DOCR). Set APP_DEPLOY_SOURCE_* repo variable to "image". ---
+      TF_VAR_app_deploy_source: ${{ vars.APP_DEPLOY_SOURCE_PROD || 'github' }}
+      # persistent layer: create the account-level DOCR registry (prod state only).
+      TF_VAR_create_container_registry: ${{ vars.CREATE_CONTAINER_REGISTRY || 'false' }}
+      TF_VAR_container_registry_name: ${{ vars.DOCR_REGISTRY || 'lax-bid' }}
+      TF_VAR_container_registry_region: ${{ vars.DOCR_REGISTRY_REGION || 'fra1' }}
+      TF_VAR_container_registry_subscription_tier: ${{ vars.DOCR_REGISTRY_TIER || 'professional' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: App Platform Git branch (ephemeral prod only)
+        if: inputs.layer == 'ephemeral'
+        run: |
+          b="${{ inputs.app_git_branch }}"
+          [ -n "$b" ] || b="main"
+          echo "TF_VAR_app_git_branch=$b" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/sentry-auth-preflight
+        if: inputs.layer == 'sentry'
+        with:
+          organization-slug: lax-bid
+          team-slug: lax-engineering
+      - uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/${{ inputs.layer }}/prod
+          spaces-access-key-id: ${{ secrets.SPACES_ACCESS_KEY_ID }}
+          spaces-secret-access-key: ${{ secrets.SPACES_SECRET_ACCESS_KEY }}
+      - uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/${{ inputs.layer }}/prod
+          state-key: ${{ inputs.layer }}-prod
