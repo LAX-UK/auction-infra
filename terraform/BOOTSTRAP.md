@@ -387,7 +387,7 @@ configuration is merged.
 The Terraform default is still `deploy_source = "github"` until you opt in via
 repository variables. Terraform and deploy workflows run in `LAX-UK/monorepo`,
 where the existing environment secrets remain; each Terraform job checks out
-this private repository with a short-lived GitHub App token.
+this private repository with a short-lived, read-only GitHub App token.
 
 ### 9.1 GitHub repository variables
 

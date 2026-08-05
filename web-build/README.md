@@ -26,23 +26,20 @@ directory with a short-lived, read-only GitHub App token.
 
 1. Update `<env>.env` (for committed public values) and/or the GitHub var/secret.
 2. If the Terraform local changed too, update `<env>.env` to match.
-3. Merge the change to `main`. The dispatch workflow detects which environment
-   file changed and asks `LAX-UK/monorepo` to rebuild and deploy the matching app
-   ref (`main` for test, `release` for prod).
+3. Merge the change to `main`, then run `Build images` in `LAX-UK/monorepo`
+   for the changed environment and the matching app SHA (`main` for test,
+   `release` for prod).
 
 No Terraform apply is needed for build-arg-only changes — only a new image build
 and `doctl apps create-deployment`.
 
-## GitHub App access
+## Repository access
 
-- `LAX-UK/monorepo` requires variable `INFRA_REPO_APP_ID` and secret
-  `INFRA_REPO_APP_PRIVATE_KEY` for read-only access to this repository.
-- This repository requires variable `MONOREPO_DISPATCH_APP_ID` and secret
-  `MONOREPO_DISPATCH_APP_PRIVATE_KEY` to send repository-dispatch events to
-  `LAX-UK/monorepo`.
-
-Grant the read app `Contents: read` on `auction-infra`; grant the dispatch app
-`Contents: write` on `monorepo`, which GitHub requires for repository dispatch.
+`LAX-UK/monorepo` stores variable `INFRA_REPO_APP_ID` and secret
+`INFRA_REPO_APP_PRIVATE_KEY` for an App installed only on this repository with
+`Contents: read`. No long-lived write token is shared between repositories;
+cross-repository plans and image rebuilds are started manually from the
+monorepo.
 
 ## Rollback
 
