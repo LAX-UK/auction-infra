@@ -1,0 +1,38 @@
+name: Dispatch Terraform plan
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - terraform/**
+      - .github/workflows/dispatch-terraform-plan.yml
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create monorepo dispatch token
+        id: monorepo-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.MONOREPO_DISPATCH_APP_ID }}
+          private-key: ${{ secrets.MONOREPO_DISPATCH_APP_PRIVATE_KEY }}
+          owner: LAX-UK
+          repositories: monorepo
+      - name: Dispatch plan
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ steps.monorepo-token.outputs.token }}
+          script: |
+            await github.rest.repos.createDispatchEvent({
+              owner: "LAX-UK",
+              repo: "monorepo",
+              event_type: "infra-terraform-plan",
+              client_payload: {
+                infra_sha: context.payload.pull_request.head.sha,
+                infra_pr: context.payload.pull_request.number,
+              },
+            });

@@ -384,34 +384,34 @@ the rest (GTM, Turnstile site key, optional Sentry client DSN). CI validates tha
 `NEXT_PUBLIC_WEB_ORIGIN` matches the Terraform `local.web_origin` before the
 configuration is merged.
 
-The Terraform default is still `deploy_source = "github"` until you opt in via repo
-variables. Everything below runs through **`Terraform apply {test,prod}`** and
-**`App deploy {test,prod}`** — set GitHub **repository variables**; no local
-`terraform` runs needed.
+The Terraform default is still `deploy_source = "github"` until you opt in via
+repository variables. Terraform and deploy workflows run in `LAX-UK/monorepo`,
+where the existing environment secrets remain; each Terraform job checks out
+this private repository with a short-lived GitHub App token.
 
 ### 9.1 GitHub repository variables
 
-Set these repo-level variables (not secrets, not `--env`). They are read by the
-Terraform apply/plan workflows and by the deploy workflows. The `build-images`
+Set these variables on `LAX-UK/monorepo` (not secrets, not `--env`). They are read
+by the Terraform apply/plan workflows and by the deploy workflows. The `build-images`
 job is gated in a reusable-workflow *caller* job, which cannot bind an
 environment, so its `if:` only sees **repository/org** variables — environment
 (`--env`) variables would be invisible there.
 
 ```sh
 # Registry (account-level, created by the prod persistent apply)
-gh variable set CREATE_CONTAINER_REGISTRY --body "true"
-gh variable set DOCR_REGISTRY             --body "lax-bid"   # globally unique across DO
+gh variable set CREATE_CONTAINER_REGISTRY --repo LAX-UK/monorepo --body "true"
+gh variable set DOCR_REGISTRY             --repo LAX-UK/monorepo --body "lax-bid"
 # Optional overrides (defaults shown): DOCR is NOT available in lon1.
-# gh variable set DOCR_REGISTRY_REGION --body "fra1"          # nyc3|sfo3|ams3|sgp1|fra1
-# gh variable set DOCR_REGISTRY_TIER   --body "professional"  # 'basic' caps at 5 repos (1 env only)
+# gh variable set DOCR_REGISTRY_REGION --repo LAX-UK/monorepo --body "fra1"
+# gh variable set DOCR_REGISTRY_TIER --repo LAX-UK/monorepo --body "professional"
 
 # Enable CI build+push per env
-gh variable set USE_PREBUILT_IMAGES_TEST --body "true"
-gh variable set USE_PREBUILT_IMAGES_PROD --body "true"
+gh variable set USE_PREBUILT_IMAGES_TEST --repo LAX-UK/monorepo --body "true"
+gh variable set USE_PREBUILT_IMAGES_PROD --repo LAX-UK/monorepo --body "true"
 
 # Flip Terraform to pull images instead of building on DO, per env
-gh variable set APP_DEPLOY_SOURCE_TEST --body "image"
-gh variable set APP_DEPLOY_SOURCE_PROD --body "image"
+gh variable set APP_DEPLOY_SOURCE_TEST --repo LAX-UK/monorepo --body "image"
+gh variable set APP_DEPLOY_SOURCE_PROD --repo LAX-UK/monorepo --body "image"
 ```
 
 Also confirm `DIGITALOCEAN_TOKEN` (from §1) has **read/write** scope — it is used
@@ -421,8 +421,8 @@ for `doctl registry login` and the image push.
 per-environment GitHub secret (same DSN Sentry shows for `lax-<env>-web`):
 
 ```sh
-gh secret set SENTRY_DSN_WEB --env test --body "<dsn>"
-gh secret set SENTRY_DSN_WEB --env prod --body "<dsn>"
+gh secret set SENTRY_DSN_WEB --repo LAX-UK/monorepo --env test --body "<dsn>"
+gh secret set SENTRY_DSN_WEB --repo LAX-UK/monorepo --env prod --body "<dsn>"
 ```
 
 The account-level registry serves both envs; repos are created on first push and
@@ -437,14 +437,14 @@ so create the registry and build the images **before** flipping `APP_DEPLOY_SOUR
 Do **test fully first**, then repeat for prod.
 
 1. Set `CREATE_CONTAINER_REGISTRY=true` + `DOCR_REGISTRY` (§9.1), then run
-   **Actions → Terraform apply prod → layer: persistent** (creates the DOCR
+   **Monorepo Actions → Terraform apply prod → layer: persistent** (creates the DOCR
    registry; account-level, prod state only).
 2. Set `USE_PREBUILT_IMAGES_TEST=true` (and `_PROD` later). Trigger one build so
    every repo (including `lax-test-web`) has the `<env>` tag:
-   **Actions → Build images → environment: test** (or
+   **Monorepo Actions → Build images → environment: test** (or
    `gh workflow run build-images.yml -f environment=test -f git_sha="$(git rev-parse HEAD)"`).
    Verify with `doctl registry repository list-v2`.
-3. Set `APP_DEPLOY_SOURCE_TEST=image`, then run **Actions → Terraform apply test
+3. Set `APP_DEPLOY_SOURCE_TEST=image`, then run **Monorepo Actions → Terraform apply test
    → layer: ephemeral** (rewrites the app spec to pull DOCR images for all
    components).
 4. Push to `main` (or run **App deploy test**) and confirm App Platform *pulls*
