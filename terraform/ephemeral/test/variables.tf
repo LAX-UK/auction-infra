@@ -53,6 +53,17 @@ variable "app_deploy_source" {
   default     = "github"
   description = "github = App Platform builds from the repo (default); image = pull prebuilt images from DOCR."
 }
+
+variable "enable_auth_ssf_delivery" {
+  description = "Enable the staging Auth SSF delivery worker after receiver verification"
+  type        = string
+  default     = "false"
+
+  validation {
+    condition     = contains(["true", "false"], var.enable_auth_ssf_delivery)
+    error_message = "enable_auth_ssf_delivery must be the string \"true\" or \"false\"."
+  }
+}
 variable "app_image_tag" {
   type        = string
   default     = ""

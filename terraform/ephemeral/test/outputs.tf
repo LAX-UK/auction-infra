@@ -24,7 +24,23 @@ output "database_url_api" {
   value     = local.database_url_api
   sensitive = true
 }
+output "database_url_shop" {
+  value     = local.database_url_shop
+  sensitive = true
+}
 output "database_url_worker" {
   value     = local.database_url_worker
+  sensitive = true
+}
+output "identity_machine_client_secret" {
+  value     = random_password.identity_machine_secret.result
+  sensitive = true
+}
+output "oidc_bid_web_client_secret" {
+  value     = random_password.oidc_bid_web_secret.result
+  sensitive = true
+}
+output "oidc_shop_web_client_secret" {
+  value     = random_password.oidc_shop_web_secret.result
   sensitive = true
 }
