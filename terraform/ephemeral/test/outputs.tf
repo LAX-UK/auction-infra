@@ -36,6 +36,10 @@ output "identity_machine_client_secret" {
   value     = random_password.identity_machine_secret.result
   sensitive = true
 }
+output "auth_metrics_token" {
+  value     = random_password.auth_metrics_token.result
+  sensitive = true
+}
 output "oidc_bid_web_client_secret" {
   value     = random_password.oidc_bid_web_secret.result
   sensitive = true
