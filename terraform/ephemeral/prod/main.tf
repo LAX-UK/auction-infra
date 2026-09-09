@@ -154,6 +154,10 @@ locals {
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_worker = "postgresql://worker_app:${urlencode(random_password.worker_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+  auth_sentry_env = [
+    for item in local.sentry_env_for["auth"] :
+    item if !contains(["SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
+  ]
 
   components = [
     {
@@ -279,7 +283,7 @@ locals {
       health_check_path = "/health/live"
       domain            = local.domain.auth
       primary_domain    = false
-      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.sentry_env_for["auth"], [
+      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
         { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },

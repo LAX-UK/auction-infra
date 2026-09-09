@@ -175,7 +175,7 @@ module "postgres_rbac" {
   roles = {
     auth_app   = { password = random_password.auth_app.result }
     api_app    = { password = random_password.api_app.result }
-    shop_app   = { password = random_password.shop_app.result }
+    shop_app   = { password = random_password.shop_app.result, default_table_privileges = false, default_sequence_privileges = false }
     worker_app = { password = random_password.worker_app.result }
   }
 }
@@ -185,7 +185,10 @@ locals {
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_shop   = "postgresql://shop_app:${urlencode(random_password.shop_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_worker = "postgresql://worker_app:${urlencode(random_password.worker_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
-  auth_sentry_env     = [for item in local.sentry_env_for["auth"] : item if item.key != "SENTRY_RELEASE"]
+  auth_sentry_env = [
+    for item in local.sentry_env_for["auth"] :
+    item if !contains(["SENTRY_RELEASE", "SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
+  ]
 
   components = [
     {
@@ -476,6 +479,7 @@ module "monitoring" {
   alert_email         = var.ops_alert_email
   postgres_cluster_id = module.postgres.id
   redis_cluster_id    = module.redis.id
+  depends_on          = [cloudflare_record.test_shop]
   uptime_targets = {
     web  = "https://${local.domain.web}/"
     api  = "https://${local.domain.api}/health/live"

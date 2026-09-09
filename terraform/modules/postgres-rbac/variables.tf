@@ -7,7 +7,9 @@ variable "database_name" {
 }
 variable "roles" {
   type = map(object({
-    password = string
+    password                    = string
+    default_table_privileges    = optional(bool, true)
+    default_sequence_privileges = optional(bool, true)
   }))
   sensitive = true
 }
