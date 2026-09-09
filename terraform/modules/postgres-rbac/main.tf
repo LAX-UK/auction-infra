@@ -38,6 +38,14 @@ terraform {
 }
 locals {
   role_names = toset(keys(nonsensitive(var.roles)))
+  table_default_privilege_roles = toset([
+    for name in keys(nonsensitive(var.roles)) : name
+    if nonsensitive(var.roles[name].default_table_privileges)
+  ])
+  sequence_default_privilege_roles = toset([
+    for name in keys(nonsensitive(var.roles)) : name
+    if nonsensitive(var.roles[name].default_sequence_privileges)
+  ])
 }
 
 resource "postgresql_role" "app" {
@@ -64,7 +72,7 @@ locals {
 }
 
 resource "postgresql_default_privileges" "app_tables" {
-  for_each = local.role_names
+  for_each = local.table_default_privilege_roles
 
   database    = var.database_name
   schema      = var.schema_name
@@ -75,7 +83,7 @@ resource "postgresql_default_privileges" "app_tables" {
 }
 
 resource "postgresql_default_privileges" "app_sequences" {
-  for_each = local.role_names
+  for_each = local.sequence_default_privilege_roles
 
   database    = var.database_name
   schema      = var.schema_name

@@ -94,9 +94,13 @@ gh secret set CLOUDFLARE_ACCOUNT_ID
 gh secret set CLOUDFLARE_API_TOKEN
 ```
 
-The token needs Zone Read and Zone Edit permissions for `lax.bid`.
+The token needs least-privilege Zone Read and Zone Edit permissions for exactly
+`lax.bid` and `lax.art`. Ephemeral Terraform applies run
+`scripts/ci/verify-cloudflare-zone-access.mjs` and fail before any plan when
+either zone is inaccessible with the configured token.
 
-All ten public hostnames live in one Cloudflare zone:
+All public hostnames live in the `lax.bid` zone except Shop Identity, which
+uses the separate `lax.art` zone:
 
 | Purpose | Production | Test |
 |---|---|---|
@@ -105,6 +109,7 @@ All ten public hostnames live in one Cloudflare zone:
 | auth | `auth.lax.bid` | `test-auth.lax.bid` |
 | ws | `ws.lax.bid` | `test-ws.lax.bid` |
 | media | `media.lax.bid` | `test-media.lax.bid` |
+| Shop Identity | — | `test-shop.lax.art` |
 
 ## 5. OAuth callbacks
 

@@ -15,6 +15,7 @@ locals {
     web   = "test.lax.bid"
     api   = "test-api.lax.bid"
     auth  = "test-auth.lax.bid"
+    shop  = "test-shop.lax.art"
     ws    = "test-ws.lax.bid"
     media = "test-media.lax.bid"
   }
@@ -41,6 +42,35 @@ resource "random_password" "cron_internal_secret" {
 resource "random_password" "check_in_token_secret" {
   length  = 48
   special = false
+}
+
+resource "random_password" "identity_machine_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "auth_metrics_token" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "oidc_bid_web_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "oidc_shop_web_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "shop_session_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_id" "bid_bff_session_encryption_key" {
+  byte_length = 32
 }
 
 locals {
@@ -98,6 +128,11 @@ resource "random_password" "api_app" {
   special = true
 }
 
+resource "random_password" "shop_app" {
+  length  = 32
+  special = true
+}
+
 resource "random_password" "worker_app" {
   length  = 32
   special = true
@@ -140,6 +175,7 @@ module "postgres_rbac" {
   roles = {
     auth_app   = { password = random_password.auth_app.result }
     api_app    = { password = random_password.api_app.result }
+    shop_app   = { password = random_password.shop_app.result, default_table_privileges = false, default_sequence_privileges = false }
     worker_app = { password = random_password.worker_app.result }
   }
 }
@@ -147,7 +183,12 @@ module "postgres_rbac" {
 locals {
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+  database_url_shop   = "postgresql://shop_app:${urlencode(random_password.shop_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_worker = "postgresql://worker_app:${urlencode(random_password.worker_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+  auth_sentry_env = [
+    for item in local.sentry_env_for["auth"] :
+    item if !contains(["SENTRY_RELEASE", "SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
+  ]
 
   components = [
     {
@@ -169,6 +210,8 @@ locals {
         { key = "NEXT_PUBLIC_WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_COOKIE_DOMAIN", value = local.cookie_domain, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_AUTH_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "BID_BFF_SESSION_ENCRYPTION_KEY", value = random_id.bid_bff_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
         { key = "NEXT_PUBLIC_WS_URL", value = local.ws_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_MEDIA_BASE_URL", value = local.media_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_ENGLISH_ONLY_AUCTIONS", value = "true", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -201,6 +244,8 @@ locals {
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "STORAGE_DRIVER", value = "s3", type = "GENERAL", scope = "RUN_TIME" },
         { key = "S3_BUCKET", value = "lax-media", type = "GENERAL", scope = "RUN_TIME" },
         { key = "S3_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
@@ -255,13 +300,15 @@ locals {
       kind              = "service"
       source_dir        = "/"
       dockerfile_path   = "apps/auth/Dockerfile"
+      image_repository  = "lax-test-identity"
+      deploy_source     = "image"
       http_port         = 3003
       instance_size     = "basic-xxs"
       instance_count    = 1
-      health_check_path = "/health/live"
+      health_check_path = "/health/ready"
       domain            = local.domain.auth
       primary_domain    = false
-      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.sentry_env_for["auth"], [
+      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
         { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
@@ -269,15 +316,47 @@ locals {
         # send-reset-password / databaseHooks.user.create.after hooks via IEmailService.enqueue().
         { key = "DATABASE_POOL_MAX", value = "4", type = "GENERAL", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "METRICS_TOKEN", value = random_password.auth_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SSF_DELIVERY_ENABLED", value = var.enable_auth_ssf_delivery, type = "GENERAL", scope = "RUN_TIME" },
         { key = "APPLE_DOMAIN_ASSOCIATION", value = var.apple_domain_association, type = "SECRET", scope = "RUN_TIME" },
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" }
       ])
+    },
+    {
+      name              = "shop-identity"
+      kind              = "service"
+      source_dir        = "/"
+      dockerfile_path   = "apps/shop-identity/Dockerfile"
+      image_repository  = "lax-test-shop-identity"
+      deploy_source     = "image"
+      http_port         = 3010
+      instance_size     = "basic-xxs"
+      instance_count    = 1
+      health_check_path = "/health/ready"
+      domain            = local.domain.shop
+      primary_domain    = false
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-shop-web", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.shop}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.shop}/", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SESSION_SECRET", value = random_password.shop_session_secret.result, type = "SECRET", scope = "RUN_TIME" }
+      ]
     },
     {
       name              = "ws"
@@ -342,7 +421,7 @@ locals {
       kind            = "job"
       source_dir      = "/"
       dockerfile_path = "docker/migrate.Dockerfile"
-      run_command     = "node packages/db/dist/migrate-prod.js"
+      run_command     = "node packages/db/dist/migrate-prod.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js"
       instance_size   = "basic-xxs"
       instance_count  = 1
       env = [
@@ -350,7 +429,12 @@ locals {
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "AUTH_APP_DB_PASSWORD", value = random_password.auth_app.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_APP_DB_PASSWORD", value = random_password.api_app.result, type = "SECRET", scope = "RUN_TIME" },
-        { key = "WORKER_APP_DB_PASSWORD", value = random_password.worker_app.result, type = "SECRET", scope = "RUN_TIME" }
+        { key = "SHOP_APP_DB_PASSWORD", value = random_password.shop_app.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "WORKER_APP_DB_PASSWORD", value = random_password.worker_app.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_WEB", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" }
       ]
     }
   ]
@@ -376,16 +460,31 @@ module "app" {
   depends_on = [module.postgres_rbac]
 }
 
+data "cloudflare_zone" "lax_art" {
+  name = "lax.art"
+}
+
+resource "cloudflare_record" "test_shop" {
+  zone_id = data.cloudflare_zone.lax_art.id
+  name    = "test-shop"
+  type    = "CNAME"
+  value   = trimprefix(module.app.default_ingress, "https://")
+  proxied = true
+  comment = "Standalone staging Shop Identity relying party"
+}
+
 module "monitoring" {
   source              = "../../modules/monitoring"
   environment         = local.environment
   alert_email         = var.ops_alert_email
   postgres_cluster_id = module.postgres.id
   redis_cluster_id    = module.redis.id
+  depends_on          = [cloudflare_record.test_shop]
   uptime_targets = {
     web  = "https://${local.domain.web}/"
     api  = "https://${local.domain.api}/health/live"
     auth = "https://${local.domain.auth}/health/live"
+    shop = "https://${local.domain.shop}/health/ready"
     ws   = "https://${local.domain.ws}/health/live"
   }
 }
