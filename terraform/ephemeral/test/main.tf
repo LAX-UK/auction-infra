@@ -473,7 +473,7 @@ module "app" {
       path_prefix = "/q"
       component   = "api"
     },
-  ], [
+    ], [
     for prefix in ["/login", "/logout", "/auth", "/api", "/me"] : {
       authority   = local.domain.shop
       path_prefix = prefix
