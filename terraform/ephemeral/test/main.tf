@@ -342,8 +342,6 @@ locals {
       instance_size     = "basic-xxs"
       instance_count    = 1
       health_check_path = "/health/ready"
-      domain            = local.domain.shop
-      primary_domain    = false
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
@@ -355,7 +353,26 @@ locals {
         { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.shop}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.shop}/", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_SUCCESS_REDIRECT_URI", value = "/account", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SESSION_SECRET", value = random_password.shop_session_secret.result, type = "SECRET", scope = "RUN_TIME" }
+      ]
+    },
+    {
+      name              = "shop"
+      kind              = "service"
+      source_dir        = "/"
+      dockerfile_path   = "apps/shop/Dockerfile"
+      image_repository  = "lax-test-shop"
+      deploy_source     = "image"
+      http_port         = 3020
+      instance_size     = "basic-xxs"
+      instance_count    = 1
+      health_check_path = "/health/ready"
+      domain            = local.domain.shop
+      primary_domain    = true
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
@@ -450,13 +467,19 @@ module "app" {
   deploy_source        = var.app_deploy_source
   image_tag            = var.app_image_tag
   components           = local.components
-  path_routes = [
+  path_routes = concat([
     {
       authority   = local.domain.web
       path_prefix = "/q"
       component   = "api"
     },
-  ]
+  ], [
+    for prefix in ["/login", "/logout", "/auth", "/api", "/me"] : {
+      authority   = local.domain.shop
+      path_prefix = prefix
+      component   = "shop-identity"
+    }
+  ])
   depends_on = [module.postgres_rbac]
 }
 
