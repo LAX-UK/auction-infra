@@ -4,7 +4,7 @@ locals {
   redis_region         = "lon1"
   branch               = "main"
   cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid"
+  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid"
   oidc_issuer_url      = "https://test-auth.lax.bid"
   api_public_url       = "https://test-api.lax.bid"
   web_origin           = "https://test.lax.bid"
@@ -15,7 +15,7 @@ locals {
     web   = "test.lax.bid"
     api   = "test-api.lax.bid"
     auth  = "test-auth.lax.bid"
-    shop  = "test-shop.lax.art"
+    shop  = "test-shop.lax.bid"
     ws    = "test-ws.lax.bid"
     media = "test-media.lax.bid"
   }
@@ -460,26 +460,13 @@ module "app" {
   depends_on = [module.postgres_rbac]
 }
 
-data "cloudflare_zone" "lax_art" {
-  name = "lax.art"
-}
-
-resource "cloudflare_record" "test_shop" {
-  zone_id = data.cloudflare_zone.lax_art.id
-  name    = "test-shop"
-  type    = "CNAME"
-  value   = trimprefix(module.app.default_ingress, "https://")
-  proxied = true
-  comment = "Standalone staging Shop Identity relying party"
-}
-
 module "monitoring" {
   source              = "../../modules/monitoring"
   environment         = local.environment
   alert_email         = var.ops_alert_email
   postgres_cluster_id = module.postgres.id
   redis_cluster_id    = module.redis.id
-  depends_on          = [cloudflare_record.test_shop]
+  depends_on          = [module.app]
   uptime_targets = {
     web  = "https://${local.domain.web}/"
     api  = "https://${local.domain.api}/health/live"

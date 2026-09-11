@@ -109,7 +109,7 @@ uses the separate `lax.art` zone:
 | auth | `auth.lax.bid` | `test-auth.lax.bid` |
 | ws | `ws.lax.bid` | `test-ws.lax.bid` |
 | media | `media.lax.bid` | `test-media.lax.bid` |
-| Shop Identity | — | `test-shop.lax.art` |
+| Shop Identity | — | `test-shop.lax.bid` |
 
 ## 5. OAuth callbacks
 
