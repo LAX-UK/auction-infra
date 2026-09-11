@@ -54,8 +54,7 @@ locals {
     "LAX-UK/monorepo",
   )
 
-  # Rolling DOCR tag every component is pinned to when deploy_source = "image".
-  # CI overwrites this tag each build; `doctl apps create-deployment` then pulls it.
+  # Legacy default for components without an immutable per-component override.
   image_tag = var.image_tag != "" ? var.image_tag : var.environment
 }
 
@@ -103,7 +102,7 @@ resource "digitalocean_app" "this" {
           content {
             registry_type = "DOCR"
             repository    = coalesce(service.value.image_repository, "lax-${var.environment}-${service.value.name}")
-            tag           = local.image_tag
+            tag           = coalesce(service.value.image_tag, local.image_tag)
           }
         }
 
@@ -154,7 +153,7 @@ resource "digitalocean_app" "this" {
           content {
             registry_type = "DOCR"
             repository    = coalesce(worker.value.image_repository, "lax-${var.environment}-${worker.value.name}")
-            tag           = local.image_tag
+            tag           = coalesce(worker.value.image_tag, local.image_tag)
           }
         }
 
@@ -200,7 +199,7 @@ resource "digitalocean_app" "this" {
           content {
             registry_type = "DOCR"
             repository    = coalesce(job.value.image_repository, "lax-${var.environment}-${job.value.name}")
-            tag           = local.image_tag
+            tag           = coalesce(job.value.image_tag, local.image_tag)
           }
         }
 

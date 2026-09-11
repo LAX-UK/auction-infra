@@ -70,6 +70,24 @@ variable "app_image_tag" {
   description = "DOCR tag the app pins to when app_deploy_source = image. Empty falls back to the environment name."
 }
 
+variable "identity_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-test-identity. Empty inherits app_image_tag or environment."
+}
+
+variable "shop_identity_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-test-shop-identity. Empty inherits app_image_tag or environment."
+}
+
+variable "shop_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-test-shop. Empty inherits app_image_tag or environment."
+}
+
 variable "better_auth_secret" {
   type      = string
   default   = ""
