@@ -4,7 +4,7 @@ locals {
   redis_region         = "lon1"
   branch               = "main"
   cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid"
+  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid"
   oidc_issuer_url      = "https://test-auth.lax.bid"
   api_public_url       = "https://test-api.lax.bid"
   web_origin           = "https://test.lax.bid"
@@ -15,7 +15,7 @@ locals {
     web   = "test.lax.bid"
     api   = "test-api.lax.bid"
     auth  = "test-auth.lax.bid"
-    shop  = "test-shop.lax.art"
+    shop  = "test-shop.lax.bid"
     ws    = "test-ws.lax.bid"
     media = "test-media.lax.bid"
   }
@@ -342,8 +342,6 @@ locals {
       instance_size     = "basic-xxs"
       instance_count    = 1
       health_check_path = "/health/ready"
-      domain            = local.domain.shop
-      primary_domain    = false
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
@@ -355,7 +353,26 @@ locals {
         { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.shop}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.shop}/", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_SUCCESS_REDIRECT_URI", value = "/account", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SESSION_SECRET", value = random_password.shop_session_secret.result, type = "SECRET", scope = "RUN_TIME" }
+      ]
+    },
+    {
+      name              = "shop"
+      kind              = "service"
+      source_dir        = "/"
+      dockerfile_path   = "apps/shop/Dockerfile"
+      image_repository  = "lax-test-shop"
+      deploy_source     = "image"
+      http_port         = 3020
+      instance_size     = "basic-xxs"
+      instance_count    = 1
+      health_check_path = "/health/ready"
+      domain            = local.domain.shop
+      primary_domain    = true
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
@@ -450,27 +467,20 @@ module "app" {
   deploy_source        = var.app_deploy_source
   image_tag            = var.app_image_tag
   components           = local.components
-  path_routes = [
+  path_routes = concat([
     {
       authority   = local.domain.web
       path_prefix = "/q"
       component   = "api"
     },
-  ]
+  ], [
+    for prefix in ["/login", "/logout", "/auth", "/api", "/me"] : {
+      authority   = local.domain.shop
+      path_prefix = prefix
+      component   = "shop-identity"
+    }
+  ])
   depends_on = [module.postgres_rbac]
-}
-
-data "cloudflare_zone" "lax_art" {
-  name = "lax.art"
-}
-
-resource "cloudflare_record" "test_shop" {
-  zone_id = data.cloudflare_zone.lax_art.id
-  name    = "test-shop"
-  type    = "CNAME"
-  value   = trimprefix(module.app.default_ingress, "https://")
-  proxied = true
-  comment = "Standalone staging Shop Identity relying party"
 }
 
 module "monitoring" {
@@ -479,7 +489,7 @@ module "monitoring" {
   alert_email         = var.ops_alert_email
   postgres_cluster_id = module.postgres.id
   redis_cluster_id    = module.redis.id
-  depends_on          = [cloudflare_record.test_shop]
+  depends_on          = [module.app]
   uptime_targets = {
     web  = "https://${local.domain.web}/"
     api  = "https://${local.domain.api}/health/live"
