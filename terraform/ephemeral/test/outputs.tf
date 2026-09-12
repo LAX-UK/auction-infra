@@ -12,6 +12,10 @@ output "postgres_owner_uri" {
   value     = module.postgres.owner_uri
   sensitive = true
 }
+output "database_ca_certificate" {
+  value     = module.postgres.ca_certificate
+  sensitive = true
+}
 output "redis_uri" {
   value     = module.redis.uri
   sensitive = true
