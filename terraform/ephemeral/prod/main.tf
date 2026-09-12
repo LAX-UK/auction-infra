@@ -295,6 +295,9 @@ locals {
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
+        # App Platform connects through private 10.x ingress addresses. Trust only that boundary
+        # so the issuer can use DigitalOcean's forwarded client chain for shared rate-limit keys.
+        { key = "AUTH_TRUSTED_PROXY_CIDRS", value = "10.0.0.0/8", type = "GENERAL", scope = "RUN_TIME" },
         { key = "APPLE_DOMAIN_ASSOCIATION", value = var.apple_domain_association, type = "SECRET", scope = "RUN_TIME" },
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
