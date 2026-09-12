@@ -56,6 +56,15 @@ module "cloudflare_domain" {
   # whitelisted_bot_user_agents = toset(["Googlebot", "GPTBot", "MyCustomMonitor/1.0"])
 }
 
+# Worker Custom Domain for the Gabrielle Malak Vinext landing page.
+# Requires the lax-gabrielle-malak Worker to exist before apply (bootstrap deploy first).
+resource "cloudflare_worker_domain" "gabrielle_malak" {
+  account_id = var.cloudflare_account_id
+  zone_id    = module.cloudflare_domain.zone_id
+  hostname   = "gabrielle-malak.lax.bid"
+  service    = "lax-gabrielle-malak"
+}
+
 module "media" {
   source               = "../../modules/digitalocean-spaces"
   bucket_name          = "lax-media"
