@@ -386,7 +386,7 @@ locals {
       primary_domain                     = true
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_BASE_URL", value = "$${shop-identity.PRIVATE_URL}", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
