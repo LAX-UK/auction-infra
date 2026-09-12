@@ -40,6 +40,13 @@ output "identity_machine_client_secret" {
   value     = random_password.identity_machine_secret.result
   sensitive = true
 }
+output "identity_rate_limit_probe_client_id" {
+  value = "identity-acceptance-rate-limit-probe"
+}
+output "identity_rate_limit_probe_client_secret" {
+  value     = random_password.identity_rate_limit_probe_secret.result
+  sensitive = true
+}
 output "auth_metrics_token" {
   value     = random_password.auth_metrics_token.result
   sensitive = true

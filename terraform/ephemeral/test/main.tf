@@ -10,6 +10,30 @@ locals {
   web_origin           = "https://test.lax.bid"
   ws_public_url        = "wss://test-ws.lax.bid"
   media_public_url     = "https://lax-media.lon1.cdn.digitaloceanspaces.com"
+  cloudflare_proxy_cidrs = join(",", [
+    "173.245.48.0/20",
+    "103.21.244.0/22",
+    "103.22.200.0/22",
+    "103.31.4.0/22",
+    "141.101.64.0/18",
+    "108.162.192.0/18",
+    "190.93.240.0/20",
+    "188.114.96.0/20",
+    "197.234.240.0/22",
+    "198.41.128.0/17",
+    "162.158.0.0/15",
+    "104.16.0.0/13",
+    "104.24.0.0/14",
+    "172.64.0.0/13",
+    "131.0.72.0/22",
+    "2400:cb00::/32",
+    "2606:4700::/32",
+    "2803:f800::/32",
+    "2405:b500::/32",
+    "2405:8100::/32",
+    "2a06:98c0::/29",
+    "2c0f:f248::/32",
+  ])
 
   domain = {
     web   = "test.lax.bid"
@@ -45,6 +69,11 @@ resource "random_password" "check_in_token_secret" {
 }
 
 resource "random_password" "identity_machine_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "identity_rate_limit_probe_secret" {
   length  = 48
   special = false
 }
@@ -334,6 +363,7 @@ locals {
         # App Platform connects through private 10.x ingress addresses. Trust only that boundary
         # so the issuer can use DigitalOcean's forwarded client chain for shared rate-limit keys.
         { key = "AUTH_TRUSTED_PROXY_CIDRS", value = "10.0.0.0/8", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "AUTH_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_CLIENT_IP_DIAGNOSTICS", value = "true", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
