@@ -110,7 +110,7 @@ uses the separate `lax.art` zone:
 | ws | `ws.lax.bid` | `test-ws.lax.bid` |
 | media | `media.lax.bid` | `test-media.lax.bid` |
 | Shop Identity | — | `test-shop.lax.bid` |
-| Gabrielle Malak landing (CF Workers) | `gabrielle-malak.lax.bid` | — |
+| Gabrielle Malak landing (CF Workers) | `gabrielle-malak.lax.bid` | — (custom domain attached via `lax-la-maison` wrangler deploy) |
 
 ## 5. OAuth callbacks
 
