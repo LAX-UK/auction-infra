@@ -334,6 +334,7 @@ locals {
         # App Platform connects through private 10.x ingress addresses. Trust only that boundary
         # so the issuer can use DigitalOcean's forwarded client chain for shared rate-limit keys.
         { key = "AUTH_TRUSTED_PROXY_CIDRS", value = "10.0.0.0/8", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "AUTH_CLIENT_IP_DIAGNOSTICS", value = "true", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "METRICS_TOKEN", value = random_password.auth_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
