@@ -33,7 +33,7 @@ variable "deploy_source" {
 variable "image_tag" {
   type        = string
   default     = ""
-  description = "DOCR tag every component is pinned to when deploy_source = \"image\". Empty falls back to the environment name (e.g. \"prod\"). CI overwrites this rolling tag on each build; the deploy is triggered separately via `doctl apps create-deployment`, which always pulls the current tag."
+  description = "Default DOCR tag for image-backed components. Release workflows set immutable commit-SHA overrides for traffic-bearing components; empty remains a legacy environment-tag fallback."
 }
 
 variable "components" {
@@ -60,6 +60,8 @@ variable "components" {
     # DOCR repository name (within the account registry) used when
     # deploy_source = "image". Defaults to "lax-<environment>-<name>".
     image_repository = optional(string)
+    # Optional immutable tag override. Empty inherits module image_tag.
+    image_tag = optional(string)
     # Per-component override of the module-level deploy_source. Null = inherit
     # (all components including web use DOCR when app_deploy_source = "image").
     deploy_source = optional(string)

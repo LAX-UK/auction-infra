@@ -84,6 +84,11 @@ locals {
   # Auto-generate a stable cron secret if one is not supplied via TF_VAR_cron_internal_secret.
   effective_cron_internal_secret = var.cron_internal_secret != "" ? var.cron_internal_secret : random_password.cron_internal_secret.result
 
+  rolling_image_tag       = var.app_image_tag != "" ? var.app_image_tag : local.environment
+  identity_image_tag      = var.identity_image_tag != "" ? var.identity_image_tag : local.rolling_image_tag
+  shop_identity_image_tag = var.shop_identity_image_tag != "" ? var.shop_identity_image_tag : local.rolling_image_tag
+  shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
+
   common_secret_env = [
     { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
     # APP_ENV separates deployment environment from Node.js mode so test keys (sk_test_) are valid.
@@ -296,18 +301,21 @@ locals {
       ])
     },
     {
-      name              = "auth"
-      kind              = "service"
-      source_dir        = "/"
-      dockerfile_path   = "apps/auth/Dockerfile"
-      image_repository  = "lax-test-identity"
-      deploy_source     = "image"
-      http_port         = 3003
-      instance_size     = "basic-xxs"
-      instance_count    = 1
-      health_check_path = "/health/ready"
-      domain            = local.domain.auth
-      primary_domain    = false
+      name                               = "auth"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/auth/Dockerfile"
+      image_repository                   = "lax-test-identity"
+      image_tag                          = local.identity_image_tag
+      deploy_source                      = "image"
+      http_port                          = 3003
+      instance_size                      = "basic-xxs"
+      instance_count                     = 1
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 15
+      domain                             = local.domain.auth
+      primary_domain                     = false
       env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
         { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
@@ -332,16 +340,19 @@ locals {
       ])
     },
     {
-      name              = "shop-identity"
-      kind              = "service"
-      source_dir        = "/"
-      dockerfile_path   = "apps/shop-identity/Dockerfile"
-      image_repository  = "lax-test-shop-identity"
-      deploy_source     = "image"
-      http_port         = 3010
-      instance_size     = "basic-xxs"
-      instance_count    = 1
-      health_check_path = "/health/ready"
+      name                               = "shop-identity"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-identity/Dockerfile"
+      image_repository                   = "lax-test-shop-identity"
+      image_tag                          = local.shop_identity_image_tag
+      deploy_source                      = "image"
+      http_port                          = 3010
+      instance_size                      = "basic-xxs"
+      instance_count                     = 1
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 30
+      health_check_period_seconds        = 10
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
@@ -358,18 +369,21 @@ locals {
       ]
     },
     {
-      name              = "shop"
-      kind              = "service"
-      source_dir        = "/"
-      dockerfile_path   = "apps/shop/Dockerfile"
-      image_repository  = "lax-test-shop"
-      deploy_source     = "image"
-      http_port         = 3020
-      instance_size     = "basic-xxs"
-      instance_count    = 1
-      health_check_path = "/health/ready"
-      domain            = local.domain.shop
-      primary_domain    = true
+      name                               = "shop"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop/Dockerfile"
+      image_repository                   = "lax-test-shop"
+      image_tag                          = local.shop_image_tag
+      deploy_source                      = "image"
+      http_port                          = 3020
+      instance_size                      = "basic-xxs"
+      instance_count                     = 1
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 30
+      health_check_period_seconds        = 10
+      domain                             = local.domain.shop
+      primary_domain                     = true
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
