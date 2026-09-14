@@ -421,7 +421,9 @@ locals {
       primary_domain                     = true
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "SHOP_IDENTITY_BASE_URL", value = "$${shop-identity.PRIVATE_URL}", type = "GENERAL", scope = "RUN_TIME" },
+        # Public shop origin: ingress routes /login, /auth, /api, /me to shop-identity on this host.
+        { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
