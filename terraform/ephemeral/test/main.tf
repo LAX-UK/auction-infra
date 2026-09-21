@@ -93,9 +93,18 @@ resource "random_password" "oidc_shop_web_secret" {
   special = false
 }
 
-resource "random_password" "shop_session_secret" {
+resource "random_password" "shop_api_metrics_token" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "shop_api_bff_token" {
   length  = 48
   special = false
+}
+
+resource "random_id" "shop_identity_token_encryption_key" {
+  byte_length = 32
 }
 
 resource "random_id" "bid_bff_session_encryption_key" {
@@ -117,6 +126,7 @@ locals {
   identity_image_tag      = var.identity_image_tag != "" ? var.identity_image_tag : local.rolling_image_tag
   shop_identity_image_tag = var.shop_identity_image_tag != "" ? var.shop_identity_image_tag : local.rolling_image_tag
   shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
+  shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
 
   common_secret_env = [
     { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -400,7 +410,39 @@ locals {
         { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.shop}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.shop}/", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_SUCCESS_REDIRECT_URI", value = "/account", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "SESSION_SECRET", value = random_password.shop_session_secret.result, type = "SECRET", scope = "RUN_TIME" }
+        { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_TOKEN_ENCRYPTION_KEY", value = random_id.shop_identity_token_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" }
+      ]
+    },
+    {
+      name                               = "shop-api"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-api/Dockerfile"
+      image_repository                   = "lax-test-shop-api"
+      image_tag                          = local.shop_api_image_tag
+      deploy_source                      = "image"
+      instance_size                      = "basic-xxs"
+      instance_count                     = 1
+      http_port                          = 3011
+      internal_ports                     = [3011]
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 30
+      health_check_period_seconds        = 10
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "PORT", value = "3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_API_PUBLIC_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_SECRET_KEY", value = var.stripe_shop_secret_key, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_WEBHOOK_SECRET", value = var.stripe_shop_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "METRICS_TOKEN", value = random_password.shop_api_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
       ]
     },
     {
@@ -423,6 +465,7 @@ locals {
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         # Public shop origin: ingress routes /login, /auth, /api, /me to shop-identity on this host.
         { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
@@ -523,6 +566,11 @@ module "app" {
       authority   = local.domain.web
       path_prefix = "/q"
       component   = "api"
+    },
+    {
+      authority   = local.domain.shop
+      path_prefix = "/webhooks"
+      component   = "shop-api"
     },
     ], [
     for prefix in ["/login", "/logout", "/auth", "/api", "/me"] : {

@@ -88,6 +88,12 @@ variable "shop_image_tag" {
   description = "Immutable DOCR tag for lax-test-shop. Empty inherits app_image_tag or environment."
 }
 
+variable "shop_api_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-test-shop-api. Empty inherits app_image_tag or environment."
+}
+
 variable "better_auth_secret" {
   type      = string
   default   = ""
@@ -327,6 +333,18 @@ variable "stripe_payments_webhook_secret" {
   default     = ""
   sensitive   = true
   description = "Stripe Payments webhook signing secret (whsec_…) for disputes/refunds."
+}
+variable "stripe_shop_secret_key" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Stripe restricted secret key for Shop Checkout (sk_test_… in test)."
+}
+variable "stripe_shop_webhook_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Stripe Shop webhook signing secret (whsec_…) for checkout.session events."
 }
 variable "cron_internal_secret" {
   type        = string
