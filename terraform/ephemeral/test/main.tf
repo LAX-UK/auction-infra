@@ -531,10 +531,12 @@ locals {
       kind            = "job"
       source_dir      = "/"
       dockerfile_path = "docker/migrate.Dockerfile"
-      run_command     = "node packages/db/dist/migrate-prod.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js"
+      # Test applies the full journal (including Shop commerce) via migrate.js; production uses migrate-prod.js ceilings.
+      run_command     = "node packages/db/dist/migrate.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js"
       instance_size   = "basic-xxs"
       instance_count  = 1
       env = [
+        { key = "DATABASE_URL", value = module.postgres.owner_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_OWNER", value = module.postgres.owner_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "AUTH_APP_DB_PASSWORD", value = random_password.auth_app.result, type = "SECRET", scope = "RUN_TIME" },
