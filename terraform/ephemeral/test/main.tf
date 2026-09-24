@@ -454,7 +454,7 @@ locals {
       image_tag                          = local.shop_image_tag
       deploy_source                      = "image"
       http_port                          = 3020
-      instance_size                      = "basic-xxs"
+      instance_size                      = "basic-xs"
       instance_count                     = 1
       health_check_path                  = "/health/ready"
       health_check_initial_delay_seconds = 30
@@ -463,6 +463,7 @@ locals {
       primary_domain                     = true
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
         # Public shop origin: ingress routes /login, /auth, /api, /me to shop-identity on this host.
         { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
