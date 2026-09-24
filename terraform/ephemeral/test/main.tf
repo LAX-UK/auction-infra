@@ -466,6 +466,7 @@ locals {
         { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
         # Public shop origin: ingress routes auth/commerce BFF paths to shop-identity on this host.
         { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_INTERNAL_BASE_URL", value = "http://shop-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
       ]
