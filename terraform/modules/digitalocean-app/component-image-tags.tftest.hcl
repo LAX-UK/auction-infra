@@ -11,6 +11,7 @@ run "component_specific_image_tags" {
     branch               = "main"
     deploy_source        = "image"
     image_tag            = "fallback-sha"
+    docr_registry_name   = "lax-bid"
     components = [
       {
         name            = "api"

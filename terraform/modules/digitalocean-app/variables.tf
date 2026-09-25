@@ -36,6 +36,12 @@ variable "image_tag" {
   description = "Default DOCR tag for image-backed components. Release workflows set immutable commit-SHA overrides for traffic-bearing components; empty remains a legacy environment-tag fallback."
 }
 
+variable "docr_registry_name" {
+  type        = string
+  default     = ""
+  description = "Account DOCR registry name (e.g. lax-bid). Required when deploy_source = image so Terraform matches the App Platform API and avoids full-spec churn on apply."
+}
+
 variable "components" {
   type = list(object({
     name                               = string

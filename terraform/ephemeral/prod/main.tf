@@ -1,6 +1,7 @@
 locals {
   environment          = "prod"
   region               = "lon1"
+  app_platform_region  = "lon"
   redis_region         = "lon1"
   cookie_domain        = ".lax.bid"
   cors_allowed_origins = "https://lax.bid,https://api.lax.bid,https://auth.lax.bid,https://ws.lax.bid,https://event.lax.bid"
@@ -454,11 +455,12 @@ module "app" {
   source               = "../../modules/digitalocean-app"
   name                 = "lax-${local.environment}-app"
   environment          = local.environment
-  region               = local.region
+  region               = local.app_platform_region
   repository_clone_url = var.repository_clone_url
   branch               = var.app_git_branch
   deploy_source        = var.app_deploy_source
   image_tag            = var.app_image_tag
+  docr_registry_name   = var.docr_registry_name
   components           = local.components
   path_routes = [
     {

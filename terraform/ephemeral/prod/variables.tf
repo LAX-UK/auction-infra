@@ -64,6 +64,13 @@ variable "app_deploy_source" {
   default     = "github"
   description = "github = App Platform builds from the repo (default); image = pull prebuilt images from DOCR."
 }
+
+variable "docr_registry_name" {
+  type        = string
+  default     = "lax-bid"
+  description = "Account DOCR registry name. Must match persistent prod output and CI DOCR_REGISTRY."
+}
+
 variable "app_image_tag" {
   type        = string
   default     = ""
