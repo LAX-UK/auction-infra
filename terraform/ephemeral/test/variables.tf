@@ -54,6 +54,12 @@ variable "app_deploy_source" {
   description = "github = App Platform builds from the repo (default); image = pull prebuilt images from DOCR."
 }
 
+variable "docr_registry_name" {
+  type        = string
+  default     = "lax-bid"
+  description = "Account DOCR registry name. Must match persistent prod output and CI DOCR_REGISTRY."
+}
+
 variable "enable_auth_ssf_delivery" {
   description = "Enable the staging Auth SSF delivery worker after receiver verification"
   type        = string
