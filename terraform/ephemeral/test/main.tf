@@ -233,7 +233,7 @@ locals {
   database_url_worker = "postgresql://worker_app:${urlencode(random_password.worker_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   auth_sentry_env = [
     for item in local.sentry_env_for["auth"] :
-    item if !contains(["SENTRY_RELEASE", "SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
+    item if !contains(["SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
   ]
 
   components = [
