@@ -227,6 +227,9 @@ module "postgres_rbac" {
 }
 
 locals {
+  zoho_crm_oauth_configured = trimspace(var.zoho_refresh_token) != "" && trimspace(var.zoho_client_id) != "" && trimspace(var.zoho_client_secret) != ""
+  zoho_crm_sync_mode        = local.zoho_crm_oauth_configured ? "dry_run" : "off"
+
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_shop   = "postgresql://shop_app:${urlencode(random_password.shop_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
@@ -385,7 +388,9 @@ locals {
         { key = "APPLE_DOMAIN_ASSOCIATION", value = var.apple_domain_association, type = "SECRET", scope = "RUN_TIME" },
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" }
+        { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "TURNSTILE_SECRET_KEY", value = var.turnstile_secret_key, type = "SECRET", scope = "RUN_TIME" }
       ])
     },
     {
@@ -507,7 +512,13 @@ locals {
       dockerfile_path = "apps/worker/Dockerfile"
       instance_size   = "basic-xxs"
       instance_count  = 1
-      env = concat(local.email_common_env, local.sentry_env_for["worker"], [
+      env = concat(
+        local.email_common_env,
+        local.sentry_env_for["worker"],
+        local.zoho_crm_oauth_configured ? [
+          { key = "ZOHO_CRM_EXPECTED_ORG_TYPE", value = "sandbox", type = "GENERAL", scope = "RUN_TIME" },
+        ] : [],
+        [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "DATABASE_URL", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
@@ -525,12 +536,19 @@ locals {
         { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CAMPAIGNS_API_KEY", value = var.zoho_campaigns_api_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CAMPAIGNS_LIST_KEY", value = var.zoho_campaigns_list_key, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_CLIENT_ID", value = var.zoho_client_id, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_CLIENT_SECRET", value = var.zoho_client_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_REFRESH_TOKEN", value = var.zoho_refresh_token, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_API_HOST", value = "https://sandbox.zohoapis.eu", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_SYNC_MODE", value = local.zoho_crm_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_ENABLED_EVENT_TYPES", value = local.zoho_crm_oauth_configured ? "user.registered,user.profile_updated,user.email_verified" : "", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
         { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "none", type = "GENERAL", scope = "RUN_TIME" },
         { key = "CRON_INTERNAL_SECRET", value = local.effective_cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" }
+        { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
       ])
     },
     {

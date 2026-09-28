@@ -329,7 +329,9 @@ locals {
         { key = "APPLE_DOMAIN_ASSOCIATION", value = var.apple_domain_association, type = "SECRET", scope = "RUN_TIME" },
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" }
+        { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "TURNSTILE_SECRET_KEY", value = var.turnstile_secret_key, type = "SECRET", scope = "RUN_TIME" }
       ])
     },
     {
@@ -415,6 +417,7 @@ locals {
         { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CAMPAIGNS_API_KEY", value = var.zoho_campaigns_api_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CAMPAIGNS_LIST_KEY", value = var.zoho_campaigns_list_key, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_SYNC_MODE", value = "off", type = "GENERAL", scope = "RUN_TIME" },
         { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "brevo", type = "GENERAL", scope = "RUN_TIME" },
         { key = "BREVO_API_KEY", value = var.brevo_api_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "BREVO_LIST_ID", value = var.brevo_list_id, type = "GENERAL", scope = "RUN_TIME" },
