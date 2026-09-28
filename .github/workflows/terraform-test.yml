@@ -16,6 +16,10 @@ jobs:
       matrix:
         env: [test, prod]
     runs-on: ubuntu-latest
+    env:
+      TF_VAR_digitalocean_token: ci-test-token
+      TF_VAR_cloudflare_api_token: ci-test-token
+      TF_VAR_cloudflare_account_id: ci-test-account
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
