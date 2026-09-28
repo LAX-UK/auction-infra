@@ -171,6 +171,54 @@ variable "zoho_refresh_token" {
   default   = ""
   sensitive = true
 }
+variable "zoho_crm_sync_mode" {
+  type        = string
+  default     = "dry_run"
+  description = "Zoho CRM delivery mode on the test worker when OAuth is configured."
+  validation {
+    condition     = contains(["off", "dry_run", "canary", "live"], var.zoho_crm_sync_mode)
+    error_message = "zoho_crm_sync_mode must be off, dry_run, canary, or live."
+  }
+}
+variable "zoho_crm_enabled_event_types" {
+  type        = string
+  default     = "user.registered"
+  description = "Comma-separated domain event types allowlisted for Zoho CRM on test."
+}
+variable "zoho_crm_auction_pipeline" {
+  type        = string
+  default     = ""
+  description = "Deals pipeline API name for platform auction/shop deals (e.g. LAX Platform)."
+}
+variable "zoho_crm_deal_stage_lot_won" {
+  type        = string
+  default     = ""
+  description = "Deal stage when bid.lot_won creates a deal."
+}
+variable "zoho_crm_deal_stage_payment_captured" {
+  type        = string
+  default     = ""
+  description = "Deal stage when payment.captured fires."
+}
+variable "zoho_crm_deal_stage_payment_refunded" {
+  type        = string
+  default     = ""
+  description = "Deal stage when payment.refunded fires."
+}
+variable "zoho_crm_deal_stage_shop_paid" {
+  type        = string
+  default     = ""
+  description = "Deal stage when shop.order.paid creates a deal."
+}
+variable "zoho_crm_lead_conversion_enabled" {
+  type        = string
+  default     = "false"
+  description = "When true, convert Lead to Contact on lot win."
+  validation {
+    condition     = contains(["true", "false"], var.zoho_crm_lead_conversion_enabled)
+    error_message = "zoho_crm_lead_conversion_enabled must be \"true\" or \"false\"."
+  }
+}
 
 # --- Email pipeline (Postmark transactional + Zoho Campaigns newsletter push) ---
 # Test sends through the isolated Postmark test server / mail.test.lax.bid domain.
