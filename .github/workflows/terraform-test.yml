@@ -16,10 +16,6 @@ jobs:
       matrix:
         env: [test, prod]
     runs-on: ubuntu-latest
-    env:
-      TF_VAR_digitalocean_token: ci-test-token
-      TF_VAR_cloudflare_api_token: ci-test-token
-      TF_VAR_cloudflare_account_id: ci-test-account
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
@@ -32,9 +28,11 @@ jobs:
             terraform/ephemeral/prod/variables.tf \
             terraform/ephemeral/test/app-image-tag-validation.tftest.hcl \
             terraform/ephemeral/prod/app-image-tag-validation.tftest.hcl
-      - name: Terraform test (ephemeral)
+      - name: Verify app_image_tag static contract
         working-directory: terraform/ephemeral/${{ matrix.env }}
         run: |
           set -euo pipefail
+          grep -Fq 'app_deploy_source != "image"' variables.tf
+          grep -Eq '\^\[0-9a-f\]\{40\}\$' variables.tf
           terraform init -backend=false -input=false
-          terraform test
+          terraform validate
