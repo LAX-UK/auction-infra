@@ -228,7 +228,8 @@ module "postgres_rbac" {
 
 locals {
   zoho_crm_oauth_configured = trimspace(var.zoho_refresh_token) != "" && trimspace(var.zoho_client_id) != "" && trimspace(var.zoho_client_secret) != ""
-  zoho_crm_sync_mode        = local.zoho_crm_oauth_configured ? "dry_run" : "off"
+  zoho_crm_sync_mode        = local.zoho_crm_oauth_configured ? var.zoho_crm_sync_mode : "off"
+  zoho_crm_enabled_event_types = local.zoho_crm_oauth_configured ? var.zoho_crm_enabled_event_types : ""
 
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
@@ -541,7 +542,13 @@ locals {
         { key = "ZOHO_REFRESH_TOKEN", value = var.zoho_refresh_token, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CRM_API_HOST", value = "https://sandbox.zohoapis.eu", type = "GENERAL", scope = "RUN_TIME" },
         { key = "ZOHO_CRM_SYNC_MODE", value = local.zoho_crm_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_ENABLED_EVENT_TYPES", value = local.zoho_crm_oauth_configured ? "user.registered,user.profile_updated,user.email_verified" : "", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_ENABLED_EVENT_TYPES", value = local.zoho_crm_enabled_event_types, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_AUCTION_PIPELINE", value = var.zoho_crm_auction_pipeline, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_LOT_WON", value = var.zoho_crm_deal_stage_lot_won, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_CAPTURED", value = var.zoho_crm_deal_stage_payment_captured, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_REFUNDED", value = var.zoho_crm_deal_stage_payment_refunded, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_SHOP_PAID", value = var.zoho_crm_deal_stage_shop_paid, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_LEAD_CONVERSION_ENABLED", value = var.zoho_crm_lead_conversion_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
         { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "none", type = "GENERAL", scope = "RUN_TIME" },
         { key = "CRON_INTERNAL_SECRET", value = local.effective_cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
