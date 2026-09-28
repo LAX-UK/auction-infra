@@ -69,6 +69,14 @@ variable "app_image_tag" {
   type        = string
   default     = ""
   description = "DOCR tag the app pins to when app_deploy_source = image. Empty falls back to the environment name."
+
+  validation {
+    condition = (
+      var.app_deploy_source != "image" ||
+      can(regex("^[0-9a-f]{40}$", var.app_image_tag))
+    )
+    error_message = "When app_deploy_source is \"image\", app_image_tag must be a 40-character lowercase git SHA."
+  }
 }
 
 variable "identity_image_tag" {
