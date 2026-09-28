@@ -1,7 +1,5 @@
 # Static contract: image deploys must pin immutable monorepo SHAs, not rolling env tags.
 run "app_image_tag_validation_present" {
-  command = plan
-
   assert {
     condition = can(regex(
       "app_deploy_source != \"image\"",
