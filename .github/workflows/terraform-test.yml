@@ -1,0 +1,31 @@
+name: Terraform test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [test, prod]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Terraform fmt
+        run: terraform fmt -check -recursive terraform
+      - name: Terraform test (ephemeral)
+        working-directory: terraform/ephemeral/${{ matrix.env }}
+        run: |
+          set -euo pipefail
+          terraform init -backend=false -input=false
+          terraform test
