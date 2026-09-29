@@ -434,10 +434,10 @@ locals {
       image_repository                   = "lax-test-shop-api"
       image_tag                          = local.shop_api_image_tag
       deploy_source                      = "image"
-      instance_size                      = "basic-xxs"
+      instance_size                      = "basic-xs"
       instance_count                     = 1
       http_port                          = 3011
-      health_check_path                  = "/health/ready"
+      health_check_path                  = "/health/live"
       health_check_initial_delay_seconds = 30
       health_check_period_seconds        = 10
       env = [
