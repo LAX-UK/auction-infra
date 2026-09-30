@@ -465,8 +465,8 @@ locals {
       http_port                          = 3020
       instance_size                      = "basic-xs"
       instance_count                     = 1
-      health_check_path                  = "/health/ready"
-      health_check_initial_delay_seconds = 30
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
       health_check_period_seconds        = 10
       domain                             = local.domain.shop
       primary_domain                     = true
