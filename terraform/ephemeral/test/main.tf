@@ -418,7 +418,7 @@ locals {
         { key = "OIDC_CLIENT_ID", value = "lax-shop-web", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.shop}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.shop}/", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.shop}/signed-out", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_SUCCESS_REDIRECT_URI", value = "/account", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
@@ -434,10 +434,10 @@ locals {
       image_repository                   = "lax-test-shop-api"
       image_tag                          = local.shop_api_image_tag
       deploy_source                      = "image"
-      instance_size                      = "basic-xxs"
+      instance_size                      = "basic-xs"
       instance_count                     = 1
       http_port                          = 3011
-      health_check_path                  = "/health/ready"
+      health_check_path                  = "/health/live"
       health_check_initial_delay_seconds = 30
       health_check_period_seconds        = 10
       env = [
@@ -465,8 +465,8 @@ locals {
       http_port                          = 3020
       instance_size                      = "basic-xs"
       instance_count                     = 1
-      health_check_path                  = "/health/ready"
-      health_check_initial_delay_seconds = 30
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
       health_check_period_seconds        = 10
       domain                             = local.domain.shop
       primary_domain                     = true
@@ -478,6 +478,8 @@ locals {
         { key = "SHOP_IDENTITY_INTERNAL_BASE_URL", value = "http://shop-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
