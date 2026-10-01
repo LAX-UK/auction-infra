@@ -1,6 +1,6 @@
 locals {
-  environment          = "test"
-  region               = "lon1"
+  environment = "test"
+  region      = "lon1"
   # App Platform API returns the lon slug; lon1 here causes perpetual region drift and full redeploys.
   app_platform_region  = "lon"
   redis_region         = "lon1"
@@ -227,8 +227,8 @@ module "postgres_rbac" {
 }
 
 locals {
-  zoho_crm_oauth_configured = trimspace(var.zoho_refresh_token) != "" && trimspace(var.zoho_client_id) != "" && trimspace(var.zoho_client_secret) != ""
-  zoho_crm_sync_mode        = local.zoho_crm_oauth_configured ? var.zoho_crm_sync_mode : "off"
+  zoho_crm_oauth_configured    = trimspace(var.zoho_refresh_token) != "" && trimspace(var.zoho_client_id) != "" && trimspace(var.zoho_client_secret) != ""
+  zoho_crm_sync_mode           = local.zoho_crm_oauth_configured ? var.zoho_crm_sync_mode : "off"
   zoho_crm_enabled_event_types = local.zoho_crm_oauth_configured ? var.zoho_crm_enabled_event_types : ""
 
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
@@ -452,6 +452,13 @@ locals {
         { key = "STRIPE_SECRET_KEY", value = var.stripe_shop_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "STRIPE_WEBHOOK_SECRET", value = var.stripe_shop_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "METRICS_TOKEN", value = random_password.shop_api_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_PORTAL_OWNERSHIP_ENABLED", value = var.shop_portal_ownership_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_ADMIN_ENABLED", value = var.shop_admin_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_THIRD_PARTY_ENABLED", value = var.shop_third_party_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_ORIGINALS_ENABLED", value = var.shop_originals_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_MERCHANDISE_ENABLED", value = var.shop_merchandise_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_OPS_ALERT_EMAIL", value = var.shop_ops_alert_email, type = "SECRET", scope = "RUN_TIME" },
       ]
     },
     {
@@ -522,42 +529,42 @@ locals {
           { key = "ZOHO_CRM_EXPECTED_ORG_TYPE", value = "sandbox", type = "GENERAL", scope = "RUN_TIME" },
         ] : [],
         [
-        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "DATABASE_URL", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
-        { key = "DATABASE_URL_WORKER", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
-        { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
-        { key = "DATABASE_POOL_MAX", value = "4", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
-        { key = "LOG_LEVEL", value = "debug", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "STORAGE_DRIVER", value = "s3", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "S3_BUCKET", value = "lax-media", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "S3_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "S3_ENDPOINT", value = "https://${local.region}.digitaloceanspaces.com", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "S3_PUBLIC_BASE_URL", value = local.media_public_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "S3_ACCESS_KEY_ID", value = local.effective_spaces_access_key_id, type = "SECRET", scope = "RUN_TIME" },
-        { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ZOHO_CAMPAIGNS_API_KEY", value = var.zoho_campaigns_api_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ZOHO_CAMPAIGNS_LIST_KEY", value = var.zoho_campaigns_list_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ZOHO_CLIENT_ID", value = var.zoho_client_id, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ZOHO_CLIENT_SECRET", value = var.zoho_client_secret, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ZOHO_REFRESH_TOKEN", value = var.zoho_refresh_token, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_API_HOST", value = "https://sandbox.zohoapis.eu", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_SYNC_MODE", value = local.zoho_crm_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_ENABLED_EVENT_TYPES", value = local.zoho_crm_enabled_event_types, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_AUCTION_PIPELINE", value = var.zoho_crm_auction_pipeline, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_DEAL_STAGE_LOT_WON", value = var.zoho_crm_deal_stage_lot_won, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_CAPTURED", value = var.zoho_crm_deal_stage_payment_captured, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_REFUNDED", value = var.zoho_crm_deal_stage_payment_refunded, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_DEAL_STAGE_SHOP_PAID", value = var.zoho_crm_deal_stage_shop_paid, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_LEAD_CONVERSION_ENABLED", value = var.zoho_crm_lead_conversion_enabled, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "none", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "CRON_INTERNAL_SECRET", value = local.effective_cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+          { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+          { key = "DATABASE_URL", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
+          { key = "DATABASE_URL_WORKER", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
+          { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+          { key = "DATABASE_POOL_MAX", value = "4", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+          { key = "LOG_LEVEL", value = "debug", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "STORAGE_DRIVER", value = "s3", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "S3_BUCKET", value = "lax-media", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "S3_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "S3_ENDPOINT", value = "https://${local.region}.digitaloceanspaces.com", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "S3_PUBLIC_BASE_URL", value = local.media_public_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "S3_ACCESS_KEY_ID", value = local.effective_spaces_access_key_id, type = "SECRET", scope = "RUN_TIME" },
+          { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ZOHO_CAMPAIGNS_API_KEY", value = var.zoho_campaigns_api_key, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ZOHO_CAMPAIGNS_LIST_KEY", value = var.zoho_campaigns_list_key, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ZOHO_CLIENT_ID", value = var.zoho_client_id, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ZOHO_CLIENT_SECRET", value = var.zoho_client_secret, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ZOHO_REFRESH_TOKEN", value = var.zoho_refresh_token, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_API_HOST", value = "https://sandbox.zohoapis.eu", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_SYNC_MODE", value = local.zoho_crm_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_ENABLED_EVENT_TYPES", value = local.zoho_crm_enabled_event_types, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_AUCTION_PIPELINE", value = var.zoho_crm_auction_pipeline, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_DEAL_STAGE_LOT_WON", value = var.zoho_crm_deal_stage_lot_won, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_CAPTURED", value = var.zoho_crm_deal_stage_payment_captured, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_REFUNDED", value = var.zoho_crm_deal_stage_payment_refunded, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_DEAL_STAGE_SHOP_PAID", value = var.zoho_crm_deal_stage_shop_paid, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_LEAD_CONVERSION_ENABLED", value = var.zoho_crm_lead_conversion_enabled, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "none", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "CRON_INTERNAL_SECRET", value = local.effective_cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
       ])
     },
     {
@@ -566,9 +573,9 @@ locals {
       source_dir      = "/"
       dockerfile_path = "docker/migrate.Dockerfile"
       # Test applies the full journal (including Shop commerce) via migrate.js; production uses migrate-prod.js ceilings.
-      run_command     = "node packages/db/dist/migrate.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js"
-      instance_size   = "basic-xxs"
-      instance_count  = 1
+      run_command    = "node packages/db/dist/migrate.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js"
+      instance_size  = "basic-xxs"
+      instance_count = 1
       env = [
         { key = "DATABASE_URL", value = module.postgres.owner_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_OWNER", value = module.postgres.owner_uri, type = "SECRET", scope = "RUN_TIME" },

@@ -339,6 +339,69 @@ variable "stripe_payments_webhook_secret" {
   sensitive   = true
   description = "Stripe Payments webhook signing secret (whsec_…) for disputes/refunds."
 }
+
+# --- Shop V1 feature flags (apps/shop-api; wire env when shop-api is deployed to prod) ---
+variable "shop_portal_ownership_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_PORTAL_OWNERSHIP_ENABLED — owner portal /v1/me/* routes."
+  validation {
+    condition     = contains(["true", "false"], var.shop_portal_ownership_enabled)
+    error_message = "shop_portal_ownership_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_admin_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_ADMIN_ENABLED — admin API routes."
+  validation {
+    condition     = contains(["true", "false"], var.shop_admin_enabled)
+    error_message = "shop_admin_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_payouts_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_PAYOUTS_ENABLED."
+  validation {
+    condition     = contains(["true", "false"], var.shop_payouts_enabled)
+    error_message = "shop_payouts_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_third_party_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_THIRD_PARTY_ENABLED."
+  validation {
+    condition     = contains(["true", "false"], var.shop_third_party_enabled)
+    error_message = "shop_third_party_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_originals_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_ORIGINALS_ENABLED."
+  validation {
+    condition     = contains(["true", "false"], var.shop_originals_enabled)
+    error_message = "shop_originals_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_merchandise_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_MERCHANDISE_ENABLED."
+  validation {
+    condition     = contains(["true", "false"], var.shop_merchandise_enabled)
+    error_message = "shop_merchandise_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_ops_alert_email" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "SHOP_OPS_ALERT_EMAIL — checkout ops alerts (falls back to enquiry email in app when unset)."
+}
+
 variable "cron_internal_secret" {
   type        = string
   default     = ""
