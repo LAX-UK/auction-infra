@@ -6,7 +6,7 @@ locals {
   redis_region         = "lon1"
   branch               = "main"
   cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid"
+  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid,https://test-shop-admin.lax.bid"
   oidc_issuer_url      = "https://test-auth.lax.bid"
   api_public_url       = "https://test-api.lax.bid"
   web_origin           = "https://test.lax.bid"
@@ -41,8 +41,9 @@ locals {
     web   = "test.lax.bid"
     api   = "test-api.lax.bid"
     auth  = "test-auth.lax.bid"
-    shop  = "test-shop.lax.bid"
-    ws    = "test-ws.lax.bid"
+    shop        = "test-shop.lax.bid"
+    shop_admin  = "test-shop-admin.lax.bid"
+    ws          = "test-ws.lax.bid"
     media = "test-media.lax.bid"
   }
 }
@@ -95,6 +96,15 @@ resource "random_password" "oidc_shop_web_secret" {
   special = false
 }
 
+resource "random_password" "oidc_shop_admin_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_id" "shop_admin_session_encryption_key" {
+  byte_length = 32
+}
+
 resource "random_password" "shop_api_metrics_token" {
   length  = 32
   special = false
@@ -129,6 +139,7 @@ locals {
   shop_identity_image_tag = var.shop_identity_image_tag != "" ? var.shop_identity_image_tag : local.rolling_image_tag
   shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
   shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
+  shop_admin_image_tag    = var.shop_admin_image_tag != "" ? var.shop_admin_image_tag : local.rolling_image_tag
 
   common_secret_env = [
     { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -459,6 +470,39 @@ locals {
         { key = "SHOP_ORIGINALS_ENABLED", value = var.shop_originals_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_MERCHANDISE_ENABLED", value = var.shop_merchandise_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_OPS_ALERT_EMAIL", value = var.shop_ops_alert_email, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_OPS_FINANCE_CLI_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
+        # TEST placeholders — not production policy values.
+        { key = "SHOP_VAT_STANDARD_RATE_BP", value = "2000", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_CANCELLATION_DAYS_AFTER_POSSESSION", value = "0", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_PERSONALISED_GOODS_CANCELLATION_EXEMPT", value = "false", type = "GENERAL", scope = "RUN_TIME" },
+      ]
+    },
+    {
+      name                               = "shop-admin"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-admin/Dockerfile"
+      image_repository                   = "lax-test-shop-admin"
+      image_tag                          = local.shop_admin_image_tag
+      deploy_source                      = "image"
+      http_port                          = 3030
+      instance_size                      = "basic-xxs"
+      instance_count                     = 1
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = local.domain.shop_admin
+      primary_domain                     = true
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-shop-admin", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_ADMIN_PUBLIC_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_ADMIN_SESSION_ENCRYPTION_KEY", value = random_id.shop_admin_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
       ]
     },
     {
@@ -587,7 +631,8 @@ locals {
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
-        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_WEB", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" }
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_WEB", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" }
       ]
     }
   ]
@@ -636,7 +681,8 @@ module "monitoring" {
     web  = "https://${local.domain.web}/"
     api  = "https://${local.domain.api}/health/live"
     auth = "https://${local.domain.auth}/health/live"
-    shop = "https://${local.domain.shop}/health/ready"
-    ws   = "https://${local.domain.ws}/health/live"
+    shop        = "https://${local.domain.shop}/health/ready"
+    shop_admin  = "https://${local.domain.shop_admin}/health/ready"
+    ws          = "https://${local.domain.ws}/health/live"
   }
 }
