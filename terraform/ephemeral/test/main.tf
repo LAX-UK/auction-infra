@@ -485,7 +485,7 @@ locals {
       http_port                          = 3030
       instance_size                      = "basic-xxs"
       instance_count                     = 1
-      health_check_path                  = "/health/ready"
+      health_check_path                  = "/health/live"
       health_check_initial_delay_seconds = 45
       health_check_period_seconds        = 10
       domain                             = local.domain.shop_admin
@@ -614,7 +614,7 @@ locals {
       source_dir      = "/"
       dockerfile_path = "docker/migrate.Dockerfile"
       # Test applies the full journal (including Shop commerce) via migrate.js; production uses migrate-prod.js ceilings.
-      run_command    = "node packages/db/dist/migrate.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js"
+      run_command    = "sh -ceu 'node packages/db/dist/migrate.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js'"
       instance_size  = "basic-xxs"
       instance_count = 1
       env = [
