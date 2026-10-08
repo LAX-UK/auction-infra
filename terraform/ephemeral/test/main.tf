@@ -617,7 +617,7 @@ locals {
       source_dir      = "/"
       dockerfile_path = "docker/migrate.Dockerfile"
       # Test applies the full journal (including Shop commerce) via migrate.js; production uses migrate-prod.js ceilings.
-      run_command    = "node packages/db/dist/migrate.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js"
+      run_command    = "sh -ceu 'node packages/db/dist/migrate.js && node packages/db/dist/migrate-roles.js && node packages/db/dist/scripts/configure-oidc-clients.js'"
       instance_size  = "basic-xxs"
       instance_count = 1
       env = [
