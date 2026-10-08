@@ -79,12 +79,6 @@ variable "app_image_tag" {
   }
 }
 
-variable "identity_image_tag" {
-  type        = string
-  default     = ""
-  description = "Immutable DOCR tag for lax-test-identity. Empty inherits app_image_tag or environment."
-}
-
 variable "shop_identity_image_tag" {
   type        = string
   default     = ""
