@@ -135,7 +135,6 @@ locals {
   effective_cron_internal_secret = var.cron_internal_secret != "" ? var.cron_internal_secret : random_password.cron_internal_secret.result
 
   rolling_image_tag       = var.app_image_tag != "" ? var.app_image_tag : local.environment
-  identity_image_tag      = var.identity_image_tag != "" ? var.identity_image_tag : local.rolling_image_tag
   shop_identity_image_tag = var.shop_identity_image_tag != "" ? var.shop_identity_image_tag : local.rolling_image_tag
   shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
   shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
@@ -364,8 +363,6 @@ locals {
       kind                               = "service"
       source_dir                         = "/"
       dockerfile_path                    = "apps/auth/Dockerfile"
-      image_repository                   = "lax-test-identity"
-      image_tag                          = local.identity_image_tag
       deploy_source                      = "image"
       http_port                          = 3003
       instance_size                      = "basic-xxs"
