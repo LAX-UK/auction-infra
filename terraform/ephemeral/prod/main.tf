@@ -41,8 +41,9 @@ locals {
     web   = "lax.bid"
     api   = "api.lax.bid"
     auth  = "auth.lax.bid"
-    shop  = "shop.lax.bid"
-    ws    = "ws.lax.bid"
+    shop        = "shop.lax.bid"
+    shop_admin  = "shop-admin.lax.bid"
+    ws          = "ws.lax.bid"
     event = "event.lax.bid"
     media = "media.lax.bid"
     gtm   = "gtm.lax.bid"
@@ -320,6 +321,7 @@ locals {
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGIN", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_ADMIN_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
         # App Platform connects through private 10.x ingress addresses. Trust only that boundary
