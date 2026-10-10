@@ -38,15 +38,15 @@ locals {
   ])
 
   domain = {
-    web   = "lax.bid"
-    api   = "api.lax.bid"
-    auth  = "auth.lax.bid"
-    shop        = "shop.lax.bid"
-    shop_admin  = "shop-admin.lax.bid"
-    ws          = "ws.lax.bid"
-    event = "event.lax.bid"
-    media = "media.lax.bid"
-    gtm   = "gtm.lax.bid"
+    web        = "lax.bid"
+    api        = "api.lax.bid"
+    auth       = "auth.lax.bid"
+    shop       = "shop.lax.bid"
+    shop_admin = "shop-admin.lax.bid"
+    ws         = "ws.lax.bid"
+    event      = "event.lax.bid"
+    media      = "media.lax.bid"
+    gtm        = "gtm.lax.bid"
   }
 
   sgtm_endpoint_url = "https://${local.domain.gtm}"
