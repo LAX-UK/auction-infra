@@ -6,7 +6,7 @@ locals {
   redis_region         = "lon1"
   branch               = "main"
   cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid,https://test-shop-admin.lax.bid"
+  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid,https://test-shop-admin.lax.bid,https://test-account.lax.bid"
   oidc_issuer_url      = "https://test-auth.lax.bid"
   api_public_url       = "https://test-api.lax.bid"
   web_origin           = "https://test.lax.bid"
@@ -38,13 +38,14 @@ locals {
   ])
 
   domain = {
-    web   = "test.lax.bid"
-    api   = "test-api.lax.bid"
-    auth  = "test-auth.lax.bid"
-    shop        = "test-shop.lax.bid"
-    shop_admin  = "test-shop-admin.lax.bid"
-    ws          = "test-ws.lax.bid"
-    media = "test-media.lax.bid"
+    web        = "test.lax.bid"
+    api        = "test-api.lax.bid"
+    auth       = "test-auth.lax.bid"
+    shop       = "test-shop.lax.bid"
+    shop_admin = "test-shop-admin.lax.bid"
+    account    = "test-account.lax.bid"
+    ws         = "test-ws.lax.bid"
+    media      = "test-media.lax.bid"
   }
 }
 
@@ -101,7 +102,16 @@ resource "random_password" "oidc_shop_admin_secret" {
   special = false
 }
 
+resource "random_password" "oidc_account_web_secret" {
+  length  = 48
+  special = false
+}
+
 resource "random_id" "shop_admin_session_encryption_key" {
+  byte_length = 32
+}
+
+resource "random_id" "account_session_encryption_key" {
   byte_length = 32
 }
 
@@ -139,6 +149,7 @@ locals {
   shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
   shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
   shop_admin_image_tag    = var.shop_admin_image_tag != "" ? var.shop_admin_image_tag : local.rolling_image_tag
+  account_image_tag       = var.account_image_tag != "" ? var.account_image_tag : local.rolling_image_tag
 
   common_secret_env = [
     { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -385,6 +396,7 @@ locals {
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGIN", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
         # App Platform connects through private 10.x ingress addresses. Trust only that boundary
@@ -501,6 +513,34 @@ locals {
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_PUBLIC_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_SESSION_ENCRYPTION_KEY", value = random_id.shop_admin_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+      ]
+    },
+    {
+      name                               = "account"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/account/Dockerfile"
+      image_repository                   = "lax-test-account"
+      image_tag                          = local.account_image_tag
+      deploy_source                      = "image"
+      http_port                          = 3040
+      instance_size                      = "basic-xxs"
+      instance_count                     = 1
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = local.domain.account
+      primary_domain                     = true
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-account-web", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = random_id.account_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
       ]
     },
     {
@@ -630,7 +670,8 @@ locals {
         { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_SHOP_WEB", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
-        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" }
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" }
       ]
     }
   ]
@@ -676,11 +717,12 @@ module "monitoring" {
   redis_cluster_id    = module.redis.id
   depends_on          = [module.app]
   uptime_targets = {
-    web  = "https://${local.domain.web}/"
-    api  = "https://${local.domain.api}/health/live"
-    auth = "https://${local.domain.auth}/health/live"
-    shop        = "https://${local.domain.shop}/health/ready"
-    shop_admin  = "https://${local.domain.shop_admin}/health/ready"
-    ws          = "https://${local.domain.ws}/health/live"
+    web        = "https://${local.domain.web}/"
+    api        = "https://${local.domain.api}/health/live"
+    auth       = "https://${local.domain.auth}/health/live"
+    shop       = "https://${local.domain.shop}/health/ready"
+    shop_admin = "https://${local.domain.shop_admin}/health/ready"
+    account    = "https://${local.domain.account}/health/live"
+    ws         = "https://${local.domain.ws}/health/live"
   }
 }
