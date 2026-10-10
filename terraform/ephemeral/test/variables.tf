@@ -103,6 +103,12 @@ variable "shop_admin_image_tag" {
   description = "Immutable DOCR tag for lax-test-shop-admin. Empty inherits app_image_tag or environment."
 }
 
+variable "account_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-test-account. Empty inherits app_image_tag or environment."
+}
+
 variable "better_auth_secret" {
   type      = string
   default   = ""
