@@ -107,6 +107,11 @@ resource "random_password" "oidc_account_web_secret" {
   special = false
 }
 
+resource "random_password" "oidc_art_web_secret" {
+  length  = 48
+  special = false
+}
+
 resource "random_id" "shop_admin_session_encryption_key" {
   byte_length = 32
 }
@@ -671,7 +676,8 @@ locals {
         { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_SHOP_WEB", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" },
-        { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" }
+        { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_ART_WEB", value = random_password.oidc_art_web_secret.result, type = "SECRET", scope = "RUN_TIME" }
       ]
     }
   ]

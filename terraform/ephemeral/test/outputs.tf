@@ -67,3 +67,8 @@ output "oidc_account_web_client_secret" {
   value     = random_password.oidc_account_web_secret.result
   sensitive = true
 }
+
+output "oidc_art_web_client_secret" {
+  value     = random_password.oidc_art_web_secret.result
+  sensitive = true
+}
