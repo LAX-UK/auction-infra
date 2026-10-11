@@ -109,6 +109,12 @@ variable "account_image_tag" {
   description = "Immutable DOCR tag for lax-test-account. Empty inherits app_image_tag or environment."
 }
 
+variable "art_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-test-art. Empty inherits app_image_tag or environment."
+}
+
 variable "better_auth_secret" {
   type      = string
   default   = ""
@@ -409,6 +415,12 @@ variable "stripe_shop_webhook_secret" {
   sensitive   = true
   description = "Stripe Shop webhook signing secret (whsec_…) for checkout.session events."
 }
+variable "stripe_shop_connect_webhook_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Signing secret for the Shop Connect endpoint (https://test-shop.lax.bid/webhooks/stripe/connect), distinct from Bid api Connect webhooks."
+}
 
 # --- Shop V1 feature flags (apps/shop-api) ---
 variable "shop_portal_ownership_enabled" {
@@ -436,6 +448,15 @@ variable "shop_payouts_enabled" {
   validation {
     condition     = contains(["true", "false"], var.shop_payouts_enabled)
     error_message = "shop_payouts_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_connect_transfers_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_CONNECT_TRANSFERS_ENABLED — automatic Connect transfers for due payouts."
+  validation {
+    condition     = contains(["true", "false"], var.shop_connect_transfers_enabled)
+    error_message = "shop_connect_transfers_enabled must be \"true\" or \"false\"."
   }
 }
 variable "shop_third_party_enabled" {

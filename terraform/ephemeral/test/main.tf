@@ -6,7 +6,7 @@ locals {
   redis_region         = "lon1"
   branch               = "main"
   cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid,https://test-shop-admin.lax.bid,https://test-account.lax.bid"
+  cors_allowed_origins = "https://test.lax.bid,https://test-api.lax.bid,https://test-auth.lax.bid,https://test-ws.lax.bid,https://test-shop.lax.bid,https://test-shop-admin.lax.bid,https://test-account.lax.bid,https://test-art.lax.bid"
   oidc_issuer_url      = "https://test-auth.lax.bid"
   api_public_url       = "https://test-api.lax.bid"
   web_origin           = "https://test.lax.bid"
@@ -43,6 +43,7 @@ locals {
     auth       = "test-auth.lax.bid"
     shop       = "test-shop.lax.bid"
     shop_admin = "test-shop-admin.lax.bid"
+    art        = "test-art.lax.bid"
     account    = "test-account.lax.bid"
     ws         = "test-ws.lax.bid"
     media      = "test-media.lax.bid"
@@ -154,6 +155,7 @@ locals {
   shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
   shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
   shop_admin_image_tag    = var.shop_admin_image_tag != "" ? var.shop_admin_image_tag : local.rolling_image_tag
+  art_image_tag           = var.art_image_tag != "" ? var.art_image_tag : local.rolling_image_tag
   account_image_tag       = var.account_image_tag != "" ? var.account_image_tag : local.rolling_image_tag
 
   common_secret_env = [
@@ -402,6 +404,7 @@ locals {
         { key = "SHOP_ORIGIN", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_ORIGIN", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
         # App Platform connects through private 10.x ingress addresses. Trust only that boundary
@@ -453,6 +456,38 @@ locals {
       ]
     },
     {
+      name                               = "art-identity"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-identity/Dockerfile"
+      image_repository                   = "lax-test-shop-identity"
+      image_tag                          = local.shop_identity_image_tag
+      deploy_source                      = "image"
+      http_port                          = 3010
+      instance_size                      = "basic-xxs"
+      instance_count                     = 1
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 30
+      health_check_period_seconds        = 10
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-art-web", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_art_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.art}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.art}/", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_SUCCESS_REDIRECT_URI", value = "/account", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_TOKEN_ENCRYPTION_KEY", value = random_id.shop_identity_token_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" }
+      ]
+    },
+    {
       name                               = "shop-api"
       kind                               = "service"
       source_dir                         = "/"
@@ -474,15 +509,18 @@ locals {
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_API_PUBLIC_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "STRIPE_SECRET_KEY", value = var.stripe_shop_secret_key, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_PUBLISHABLE_KEY", value = var.stripe_publishable_key, type = "GENERAL", scope = "RUN_TIME" },
         { key = "STRIPE_WEBHOOK_SECRET", value = var.stripe_shop_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
-        { key = "STRIPE_SHOP_CONNECT_WEBHOOK_SECRET", value = var.stripe_connect_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_SHOP_CONNECT_WEBHOOK_SECRET", value = var.stripe_shop_connect_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "METRICS_TOKEN", value = random_password.shop_api_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_PORTAL_OWNERSHIP_ENABLED", value = var.shop_portal_ownership_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_ENABLED", value = var.shop_admin_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_CONNECT_TRANSFERS_ENABLED", value = var.shop_connect_transfers_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_THIRD_PARTY_ENABLED", value = var.shop_third_party_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGINALS_ENABLED", value = var.shop_originals_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_MERCHANDISE_ENABLED", value = var.shop_merchandise_enabled, type = "GENERAL", scope = "RUN_TIME" },
@@ -546,6 +584,7 @@ locals {
         { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = random_id.account_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
       ]
@@ -572,6 +611,34 @@ locals {
         # Public shop origin: ingress routes auth/commerce BFF paths to shop-identity on this host.
         { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_IDENTITY_INTERNAL_BASE_URL", value = "http://shop-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
+      ]
+    },
+    {
+      name                               = "art"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/art/Dockerfile"
+      image_repository                   = "lax-test-art"
+      image_tag                          = local.art_image_tag
+      deploy_source                      = "image"
+      http_port                          = 3050
+      instance_size                      = "basic-xs"
+      instance_count                     = 1
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = local.domain.art
+      primary_domain                     = true
+      env = [
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_INTERNAL_BASE_URL", value = "http://art-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
@@ -713,6 +780,12 @@ module "app" {
       path_prefix = prefix
       component   = "shop-identity"
     }
+    ], [
+    for prefix in ["/login", "/logout", "/register", "/auth", "/api", "/me", "/commerce"] : {
+      authority   = local.domain.art
+      path_prefix = prefix
+      component   = "art-identity"
+    }
   ])
   depends_on = [module.postgres_rbac]
 }
@@ -729,6 +802,7 @@ module "monitoring" {
     api        = "https://${local.domain.api}/health/live"
     auth       = "https://${local.domain.auth}/health/live"
     shop       = "https://${local.domain.shop}/health/ready"
+    art        = "https://${local.domain.art}/health/live"
     shop_admin = "https://${local.domain.shop_admin}/health/ready"
     account    = "https://${local.domain.account}/health/live"
     ws         = "https://${local.domain.ws}/health/live"
