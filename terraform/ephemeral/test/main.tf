@@ -637,13 +637,16 @@ locals {
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "SHOP_IDENTITY_INTERNAL_BASE_URL", value = "http://art-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
+        # Names must match apps/art/src/env.server.ts (ART_IDENTITY_*), not the Shop storefront's SHOP_IDENTITY_*.
+        { key = "ART_IDENTITY_BASE_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ART_IDENTITY_INTERNAL_BASE_URL", value = "http://art-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
@@ -774,20 +777,20 @@ module "app" {
       path_prefix = "/webhooks"
       component   = "shop-api"
     },
-    ], [
-    for prefix in ["/login", "/logout", "/register", "/auth", "/api", "/me", "/commerce"] : {
-      authority   = local.domain.shop
-      path_prefix = prefix
-      component   = "shop-identity"
-    }
-    ], [
-    for prefix in ["/login", "/logout", "/register", "/auth", "/api", "/me", "/commerce"] : {
-      authority   = local.domain.art
-      path_prefix = prefix
-      component   = "art-identity"
-    }
-  ])
+  ], module.shop_identity_routes.path_routes, module.art_identity_routes.path_routes)
   depends_on = [module.postgres_rbac]
+}
+
+module "shop_identity_routes" {
+  source    = "../../modules/storefront-identity-routes"
+  authority = local.domain.shop
+  component = "shop-identity"
+}
+
+module "art_identity_routes" {
+  source    = "../../modules/storefront-identity-routes"
+  authority = local.domain.art
+  component = "art-identity"
 }
 
 module "monitoring" {
