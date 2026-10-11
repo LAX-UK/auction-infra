@@ -468,6 +468,7 @@ locals {
       health_check_period_seconds        = 10
       env = [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_TIME" },
         { key = "PORT", value = "3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
@@ -477,6 +478,7 @@ locals {
         { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "STRIPE_SECRET_KEY", value = var.stripe_shop_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "STRIPE_WEBHOOK_SECRET", value = var.stripe_shop_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_SHOP_CONNECT_WEBHOOK_SECRET", value = var.stripe_connect_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "METRICS_TOKEN", value = random_password.shop_api_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_PORTAL_OWNERSHIP_ENABLED", value = var.shop_portal_ownership_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_ENABLED", value = var.shop_admin_enabled, type = "GENERAL", scope = "RUN_TIME" },
