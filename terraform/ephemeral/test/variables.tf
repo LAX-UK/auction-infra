@@ -421,6 +421,21 @@ variable "stripe_shop_connect_webhook_secret" {
   sensitive   = true
   description = "Signing secret for the Shop Connect endpoint (https://test-shop.lax.bid/webhooks/stripe/connect), distinct from Bid api Connect webhooks."
 }
+variable "stripe_shop_publishable_key" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "pk_test_… for Shop/lax.art Connect.js on shop-api. When empty, falls back to stripe_publishable_key (Bid shared-account phase)."
+}
+variable "stripe_shop_connect_platform_key" {
+  type        = string
+  default     = "bid_sandbox"
+  description = "STRIPE_SHOP_CONNECT_PLATFORM_KEY on shop-api (bid_sandbox | lax_art)."
+  validation {
+    condition     = contains(["bid_sandbox", "lax_art"], var.stripe_shop_connect_platform_key)
+    error_message = "stripe_shop_connect_platform_key must be bid_sandbox or lax_art."
+  }
+}
 
 # --- Shop V1 feature flags (apps/shop-api) ---
 variable "shop_portal_ownership_enabled" {
