@@ -513,9 +513,15 @@ locals {
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "STRIPE_SECRET_KEY", value = var.stripe_shop_secret_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "STRIPE_PUBLISHABLE_KEY", value = var.stripe_publishable_key, type = "GENERAL", scope = "RUN_TIME" },
+        {
+          key   = "STRIPE_PUBLISHABLE_KEY"
+          value = var.stripe_shop_publishable_key != "" ? var.stripe_shop_publishable_key : var.stripe_publishable_key
+          type  = "GENERAL"
+          scope = "RUN_TIME"
+        },
         { key = "STRIPE_WEBHOOK_SECRET", value = var.stripe_shop_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "STRIPE_SHOP_CONNECT_WEBHOOK_SECRET", value = var.stripe_shop_connect_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_SHOP_CONNECT_PLATFORM_KEY", value = var.stripe_shop_connect_platform_key, type = "GENERAL", scope = "RUN_TIME" },
         { key = "METRICS_TOKEN", value = random_password.shop_api_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_PORTAL_OWNERSHIP_ENABLED", value = var.shop_portal_ownership_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_ENABLED", value = var.shop_admin_enabled, type = "GENERAL", scope = "RUN_TIME" },
