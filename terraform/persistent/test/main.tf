@@ -11,6 +11,7 @@ locals {
     ws                   = { name = "test-ws", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax test ws App Platform hostname" }
     shop                 = { name = "test-shop", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax test shop storefront App Platform hostname" }
     shop_admin           = { name = "test-shop-admin", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax test shop-admin BFF App Platform hostname" }
+    art                  = { name = "test-art", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax test art storefront App Platform hostname" }
     account              = { name = "test-account", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax test account portal App Platform hostname" }
     media                = { name = "test-media", type = "CNAME", value = local.media_cdn, proxied = false, comment = "lax test media CDN (legacy - app uses CDN URL directly)" }
     postmark_dkim        = { name = "20260505005739pm._domainkey.mail.test", type = "TXT", value = "k=rsa;p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDfWy7bTm/IOyqliVj57Fkq8W3UvPumahYO7OmojSKB/858B7uUIWA7+ywN6TrFgJXYLcJqEPZOXLatIoHqED+Rjbe1xi4ReSjENLUIrvM2WMHNPB5kzoZjBDlTItTIPa1gqmW8TEhiQ+ScZ5KHkS+iEOzlirv/Fnwr32j4Xtt3PQIDAQAB", proxied = false, comment = "Postmark test DKIM" }

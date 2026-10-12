@@ -107,7 +107,7 @@ resource "digitalocean_app" "this" {
           for_each = coalesce(service.value.deploy_source, var.deploy_source) == "image" ? [1] : []
           content {
             registry_type = "DOCR"
-            registry        = var.docr_registry_name
+            registry      = var.docr_registry_name
             repository    = coalesce(service.value.image_repository, "lax-${var.environment}-${service.value.name}")
             tag           = coalesce(service.value.image_tag, local.image_tag)
           }
@@ -159,7 +159,7 @@ resource "digitalocean_app" "this" {
           for_each = coalesce(worker.value.deploy_source, var.deploy_source) == "image" ? [1] : []
           content {
             registry_type = "DOCR"
-            registry        = var.docr_registry_name
+            registry      = var.docr_registry_name
             repository    = coalesce(worker.value.image_repository, "lax-${var.environment}-${worker.value.name}")
             tag           = coalesce(worker.value.image_tag, local.image_tag)
           }
@@ -206,7 +206,7 @@ resource "digitalocean_app" "this" {
           for_each = coalesce(job.value.deploy_source, var.deploy_source) == "image" ? [1] : []
           content {
             registry_type = "DOCR"
-            registry        = var.docr_registry_name
+            registry      = var.docr_registry_name
             repository    = coalesce(job.value.image_repository, "lax-${var.environment}-${job.value.name}")
             tag           = coalesce(job.value.image_tag, local.image_tag)
           }
