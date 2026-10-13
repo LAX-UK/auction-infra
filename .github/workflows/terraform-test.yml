@@ -43,3 +43,32 @@ jobs:
           set -euo pipefail
           terraform fmt -check art-identity-ingress.tftest.hcl ../../modules/storefront-identity-routes/main.tf
           terraform test -filter=art-identity-ingress.tftest.hcl
+
+  atg-white-label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Cookie-shield Worker tests
+        working-directory: workers/atg-cookie-shield
+        run: node --test
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: ATG White Label module contract
+        working-directory: terraform/modules/atg-white-label
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+      - name: Persistent prod validate
+        working-directory: terraform/persistent/prod
+        run: |
+          set -euo pipefail
+          terraform fmt -check main.tf variables.tf
+          terraform init -backend=false -input=false
+          terraform validate
