@@ -33,6 +33,12 @@ locals {
     mailchimp_dkim_2     = { name = "k2._domainkey", type = "CNAME", value = "dkim2.mcsv.net", proxied = false, comment = "Mailchimp DKIM (k2) for lax.bid" }
     mailchimp_dkim_3     = { name = "k3._domainkey", type = "CNAME", value = "dkim3.mcsv.net", proxied = false, comment = "Mailchimp DKIM (k3) for lax.bid" }
   }
+  # ATG White Label (auctions.lax.bid). DNS-only: ATG terminates TLS with an ACM certificate.
+  # Gated because prod auth cookies are scoped to .lax.bid and would be sent to ATG's hosts.
+  atg_white_label_subdomains = {
+    atg_acm_validation = { name = "_7671667c6e95f0ecab75baae6e6be6c7.auctions", type = "CNAME", value = "_63ea60ce6ca7e4fef3535e32988bcf1d.wzccmgtwzk.acm-validations.aws", proxied = false, comment = "ATG White Label ACM certificate validation" }
+    atg_white_label    = { name = "auctions", type = "CNAME", value = "prod-whitelabel-3.globalauctionplatform.com", proxied = false, comment = "ATG White Label site (auctions.lax.bid)" }
+  }
 }
 
 module "cloudflare_domain" {
@@ -41,7 +47,10 @@ module "cloudflare_domain" {
   account_id     = var.cloudflare_account_id
   environment    = local.environment
   security_level = "high"
-  subdomains     = local.subdomains
+  subdomains = merge(
+    local.subdomains,
+    { for k, v in local.atg_white_label_subdomains : k => v if var.atg_white_label_dns_enabled },
+  )
   # Include test hosts so one zone ruleset covers both envs (test stack does not create rulesets).
   auth_hosts = ["auth.lax.bid", "test-auth.lax.bid"]
   api_hosts  = ["api.lax.bid", "test-api.lax.bid"]

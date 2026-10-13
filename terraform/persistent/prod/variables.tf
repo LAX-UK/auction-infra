@@ -62,3 +62,8 @@ variable "container_registry_region" {
     error_message = "container_registry_region must be one of: nyc3, sfo3, ams3, sgp1, fra1."
   }
 }
+variable "atg_white_label_dns_enabled" {
+  type        = bool
+  default     = false
+  description = "Create the ATG White Label CNAMEs for auctions.lax.bid. Keep false until the .lax.bid auth-cookie decision is signed off (see auction docs/integrations/atg.md)."
+}
