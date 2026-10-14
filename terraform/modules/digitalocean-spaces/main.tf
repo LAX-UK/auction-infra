@@ -69,6 +69,12 @@ locals {
     "uploads/pending/sale-day",
     "uploads/pending/artists",
     "uploads/pending/categories",
+    "shop/artwork",
+    "shop/artist-portrait",
+    "shop/artist-hero",
+    "shop/editorial-cover",
+    "shop/editorial-inline",
+    "shop/venue",
   ]
 }
 

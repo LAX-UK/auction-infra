@@ -492,6 +492,24 @@ variable "shop_originals_enabled" {
     error_message = "shop_originals_enabled must be \"true\" or \"false\"."
   }
 }
+variable "shop_editorial_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_EDITORIAL_ENABLED on shop-api (public editorial reads, admin editorial CRUD, general enquiries)."
+  validation {
+    condition     = contains(["true", "false"], var.shop_editorial_enabled)
+    error_message = "shop_editorial_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "art_editorial_enabled" {
+  type        = string
+  default     = "false"
+  description = "ART_EDITORIAL_ENABLED on art (exhibitions, stories, hubs, visit, home placements)."
+  validation {
+    condition     = contains(["true", "false"], var.art_editorial_enabled)
+    error_message = "art_editorial_enabled must be \"true\" or \"false\"."
+  }
+}
 variable "shop_merchandise_enabled" {
   type        = string
   default     = "false"

@@ -131,6 +131,11 @@ resource "random_password" "shop_api_bff_token" {
   special = false
 }
 
+resource "random_password" "shop_editorial_preview_secret" {
+  length  = 48
+  special = false
+}
+
 resource "random_id" "shop_identity_token_encryption_key" {
   byte_length = 32
 }
@@ -530,6 +535,14 @@ locals {
         { key = "SHOP_THIRD_PARTY_ENABLED", value = var.shop_third_party_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGINALS_ENABLED", value = var.shop_originals_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_MERCHANDISE_ENABLED", value = var.shop_merchandise_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_EDITORIAL_ENABLED", value = var.shop_editorial_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_EDITORIAL_PREVIEW_SECRET", value = random_password.shop_editorial_preview_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "S3_BUCKET", value = "lax-media", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "S3_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "S3_ENDPOINT", value = "https://${local.region}.digitaloceanspaces.com", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "S3_ACCESS_KEY_ID", value = local.effective_spaces_access_key_id, type = "SECRET", scope = "RUN_TIME" },
+        { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_MEDIA_PUBLIC_BASE_URL", value = local.media_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_OPS_ALERT_EMAIL", value = var.shop_ops_alert_email, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_OPS_FINANCE_CLI_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
         # TEST placeholders — not production policy values.
@@ -564,6 +577,7 @@ locals {
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_PUBLIC_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_SESSION_ENCRYPTION_KEY", value = random_id.shop_admin_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
@@ -653,6 +667,7 @@ locals {
         { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ART_EDITORIAL_ENABLED", value = var.art_editorial_enabled, type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
