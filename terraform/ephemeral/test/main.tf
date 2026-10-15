@@ -442,7 +442,7 @@ locals {
       health_check_path                  = "/health/ready"
       health_check_initial_delay_seconds = 30
       health_check_period_seconds        = 10
-      env = [
+      env = concat([
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
@@ -457,8 +457,8 @@ locals {
         { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
-        { key = "SHOP_IDENTITY_TOKEN_ENCRYPTION_KEY", value = random_id.shop_identity_token_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" }
-      ]
+        { key = "SHOP_IDENTITY_TOKEN_ENCRYPTION_KEY", value = random_id.shop_identity_token_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+      ], local.sentry_env_for["shop-identity"])
     },
     {
       name                               = "art-identity"
@@ -506,7 +506,7 @@ locals {
       health_check_path                  = "/health/live"
       health_check_initial_delay_seconds = 30
       health_check_period_seconds        = 10
-      env = [
+      env = concat([
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_TIME" },
         { key = "PORT", value = "3011", type = "GENERAL", scope = "RUN_TIME" },
@@ -549,7 +549,7 @@ locals {
         { key = "SHOP_VAT_STANDARD_RATE_BP", value = "2000", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_CANCELLATION_DAYS_AFTER_POSSESSION", value = "0", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_PERSONALISED_GOODS_CANCELLATION_EXEMPT", value = "false", type = "GENERAL", scope = "RUN_TIME" },
-      ]
+      ], local.sentry_env_for["shop-api"])
     },
     {
       name                               = "shop-admin"
@@ -625,7 +625,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.shop
       primary_domain                     = true
-      env = [
+      env = concat([
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
         # Public shop origin: ingress routes auth/commerce BFF paths to shop-identity on this host.
@@ -638,7 +638,7 @@ locals {
         { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
-      ]
+      ], local.sentry_env_for["shop"])
     },
     {
       name                               = "art"
@@ -656,7 +656,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.art
       primary_domain                     = true
-      env = [
+      env = concat([
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
         # Names must match apps/art/src/env.server.ts (ART_IDENTITY_*), not the Shop storefront's SHOP_IDENTITY_*.
@@ -670,7 +670,7 @@ locals {
         { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ART_EDITORIAL_ENABLED", value = var.art_editorial_enabled, type = "GENERAL", scope = "RUN_TIME" },
-      ]
+      ], local.sentry_env_for["art"])
     },
     {
       name              = "ws"
