@@ -35,6 +35,34 @@ locals {
       public_dsn           = false
       p95_ms               = null
     }
+    art = {
+      platform             = "javascript-nextjs"
+      traces_sample_rate   = 0.05
+      profiles_sample_rate = 0.05
+      public_dsn           = true
+      p95_ms               = 1500
+    }
+    shop = {
+      platform             = "javascript-nextjs"
+      traces_sample_rate   = 0.05
+      profiles_sample_rate = 0.05
+      public_dsn           = true
+      p95_ms               = 1500
+    }
+    shop-api = {
+      platform             = "node"
+      traces_sample_rate   = 0.10
+      profiles_sample_rate = 0.05
+      public_dsn           = false
+      p95_ms               = 800
+    }
+    shop-identity = {
+      platform             = "node"
+      traces_sample_rate   = 0.10
+      profiles_sample_rate = 0.05
+      public_dsn           = false
+      p95_ms               = 800
+    }
   }
 
   routing = {

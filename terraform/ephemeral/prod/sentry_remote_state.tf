@@ -32,11 +32,21 @@ locals {
   sentry_cron_slugs  = var.enable_sentry_remote_state ? try(jsonencode(data.terraform_remote_state.sentry[0].outputs.cron_slugs), "{}") : "{}"
   sentry_runtime_env = local.environment == "prod" ? "production" : "test"
   sentry_dsn_env_keys = {
-    web    = "SENTRY_DSN_WEB"
-    api    = "SENTRY_DSN_API"
-    auth   = "SENTRY_DSN_AUTH"
-    ws     = "SENTRY_DSN_WS"
-    worker = "SENTRY_DSN_WORKER"
+    web           = "SENTRY_DSN_WEB"
+    api           = "SENTRY_DSN_API"
+    auth          = "SENTRY_DSN_AUTH"
+    ws            = "SENTRY_DSN_WS"
+    worker        = "SENTRY_DSN_WORKER"
+    art           = "SENTRY_DSN_ART"
+    shop          = "SENTRY_DSN_SHOP"
+    shop-api      = "SENTRY_DSN_SHOP_API"
+    shop-identity = "SENTRY_DSN_SHOP_IDENTITY"
+  }
+
+  sentry_next_public_dsn_keys = {
+    web  = "NEXT_PUBLIC_SENTRY_DSN_WEB"
+    art  = "NEXT_PUBLIC_SENTRY_DSN_ART"
+    shop = "NEXT_PUBLIC_SENTRY_DSN_SHOP"
   }
 
   # SENTRY_RELEASE is image-owned (baked at DOCR build from IMAGE_SHA). Never inject it here:
@@ -54,12 +64,12 @@ locals {
     for app, cfg in local.sentry_app_config : app => concat(
       local.sentry_common_env,
       local.sentry_build_env,
-      lookup(local.sentry_dsns, app, "") != "" ? [
+      lookup(local.sentry_dsn_env_keys, app, null) != null && lookup(local.sentry_dsns, app, "") != "" ? [
         { key = local.sentry_dsn_env_keys[app], value = local.sentry_dsns[app], type = "SECRET", scope = "RUN_TIME" },
       ] : [],
-      app == "web" && lookup(local.sentry_dsns, "web", "") != "" ? [
-        { key = "NEXT_PUBLIC_SENTRY_DSN_WEB", value = local.sentry_dsns["web"], type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "SENTRY_PROJECT", value = "lax-${local.environment}-web", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+      lookup(local.sentry_next_public_dsn_keys, app, null) != null && lookup(local.sentry_dsns, app, "") != "" ? [
+        { key = local.sentry_next_public_dsn_keys[app], value = local.sentry_dsns[app], type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+        { key = "SENTRY_PROJECT", value = "lax-${local.environment}-${app}", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
       ] : [],
       [
         { key = "SENTRY_TRACES_SAMPLE_RATE", value = tostring(cfg.traces_sample_rate), type = "GENERAL", scope = "RUN_TIME" },
@@ -72,6 +82,7 @@ locals {
   }
 
   sentry_env_for = {
-    for app in ["web", "api", "auth", "ws", "worker"] : app => lookup(local._sentry_env_configured, app, [])
+    for app in ["web", "api", "auth", "ws", "worker", "art", "shop", "shop-api", "shop-identity"] : app =>
+    lookup(local._sentry_env_configured, app, [])
   }
 }
