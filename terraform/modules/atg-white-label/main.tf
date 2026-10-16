@@ -55,9 +55,9 @@ resource "cloudflare_record" "white_label" {
   name    = var.record_name
   type    = "CNAME"
   content = var.origin
-  proxied = true
+  proxied = var.proxy_enabled
   ttl     = 1
-  comment = "ATG White Label (${local.hostname}), proxied through the cookie-shield Worker"
+  comment = var.proxy_enabled ? "ATG White Label (${local.hostname}), proxied through the cookie-shield Worker" : "ATG White Label (${local.hostname}), temporary DNS-only validation window"
 
   depends_on = [cloudflare_workers_route.cookie_shield]
 }

@@ -78,3 +78,25 @@ run "white_label_is_shielded" {
     error_message = "hostname output must reflect the published record"
   }
 }
+
+run "direct_validation_is_explicit" {
+  command = plan
+
+  variables {
+    enabled       = true
+    proxy_enabled = false
+  }
+
+  assert {
+    condition = (
+      cloudflare_record.white_label[0].proxied == false &&
+      strcontains(cloudflare_record.white_label[0].comment, "temporary DNS-only validation window")
+    )
+    error_message = "the ATG validation exception must be explicit and visible on the DNS record"
+  }
+
+  assert {
+    condition     = length(cloudflare_workers_route.cookie_shield) == 1
+    error_message = "keep the Worker route ready so restoring the proxy is a one-record change"
+  }
+}

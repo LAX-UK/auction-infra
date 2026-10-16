@@ -49,3 +49,9 @@ variable "enabled" {
   default     = false
   description = "Publish the White Label hostname, proxied through the cookie-shield Worker."
 }
+
+variable "proxy_enabled" {
+  type        = bool
+  default     = true
+  description = "Keep the White Label behind Cloudflare. Set false only for a coordinated ATG hostname-validation window."
+}

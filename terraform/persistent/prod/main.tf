@@ -68,6 +68,8 @@ module "atg_white_label" {
   acm_validation         = { name = "_7671667c6e95f0ecab75baae6e6be6c7.auctions", value = "_63ea60ce6ca7e4fef3535e32988bcf1d.wzccmgtwzk.acm-validations.aws" }
   acm_validation_enabled = var.atg_acm_validation_enabled
   enabled                = var.atg_white_label_enabled
+  # Temporary ATG production-subdomain validation window. Restore via infra_ref=main.
+  proxy_enabled = false
 }
 
 module "media" {
