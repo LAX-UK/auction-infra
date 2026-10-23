@@ -609,6 +609,7 @@ locals {
         { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_SHOP_PUBLIC_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         # Read-only portfolio: Account exchanges for lax.portfolio.read tokens and reads each product.
         { key = "LAX_BID_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
