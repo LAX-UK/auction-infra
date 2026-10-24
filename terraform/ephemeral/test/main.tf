@@ -576,6 +576,8 @@ locals {
       domain                             = local.domain.shop_admin
       primary_domain                     = true
       env = [
+        # The staff product switcher asks Bid which tools the signed-in person may open.
+        { key = "BID_API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
