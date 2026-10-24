@@ -291,6 +291,9 @@ locals {
       env = concat(local.common_secret_env, local.sentry_env_for["web"], [
         { key = "NEXT_PUBLIC_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+        # Product bar and footer links: an unset product is omitted in production builds.
+        { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NEXT_PUBLIC_COOKIE_DOMAIN", value = local.cookie_domain, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_AUTH_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_SITE_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -646,6 +649,7 @@ locals {
         { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
       ], local.sentry_env_for["shop"])
     },
