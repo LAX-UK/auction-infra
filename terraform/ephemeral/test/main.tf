@@ -379,6 +379,8 @@ locals {
         { key = "XERO_POST_CONNECT_WEB_REDIRECT", value = var.xero_post_connect_web_redirect, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_USE_LEGAL_ENTITY_CONTACT", value = var.xero_use_legal_entity_contact, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_PAYOUT_BILL_ACCOUNT_CODE", value = var.xero_payout_bill_account_code, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_SYNC_ENABLED", value = var.atg_sync_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_WHITE_LABEL_BASE_URL", value = var.atg_white_label_base_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "TURNSTILE_SECRET_KEY", value = var.turnstile_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" }
@@ -762,6 +764,14 @@ locals {
           { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
           { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
           { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ATG_SYNC_ENABLED", value = var.atg_sync_enabled, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ATG_API_BASE_URL", value = var.atg_api_base_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ATG_API_USERNAME", value = var.atg_api_username, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ATG_API_PASSWORD", value = var.atg_api_password, type = "SECRET", scope = "RUN_TIME" },
+          { key = "ATG_CLIENT_ID", value = var.atg_client_id, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ATG_PLATFORM_CODE", value = var.atg_platform_code, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ATG_INCREMENT_SET_ID", value = var.atg_increment_set_id, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ATG_DEFAULT_CATEGORY", value = var.atg_default_category, type = "GENERAL", scope = "RUN_TIME" },
       ])
     },
     {
