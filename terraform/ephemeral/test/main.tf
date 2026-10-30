@@ -590,6 +590,7 @@ locals {
         { key = "SHOP_ADMIN_PUBLIC_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_SESSION_ENCRYPTION_KEY", value = random_id.shop_admin_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
       ]
     },
     {
