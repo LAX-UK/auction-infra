@@ -406,7 +406,7 @@ locals {
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         # Required: apps/auth uses Redis to push BullMQ jobs from the Better Auth send-verification /
         # send-reset-password / databaseHooks.user.create.after hooks via IEmailService.enqueue().
-        { key = "DATABASE_POOL_MAX", value = "4", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "DATABASE_POOL_MAX", value = "3", type = "GENERAL", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         # Account deletion asks LAX Shop for blockers (open orders, unpaid payouts) before it proceeds.
@@ -454,6 +454,7 @@ locals {
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_POOL_MAX", value = "2", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_ID", value = "lax-shop-web", type = "GENERAL", scope = "RUN_TIME" },
@@ -486,6 +487,7 @@ locals {
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_POOL_MAX", value = "2", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_ID", value = "lax-art-web", type = "GENERAL", scope = "RUN_TIME" },
@@ -519,6 +521,7 @@ locals {
         { key = "PORT", value = "3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_POOL_MAX", value = "4", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_PUBLIC_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
@@ -734,7 +737,7 @@ locals {
           { key = "DATABASE_URL", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
           { key = "DATABASE_URL_WORKER", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
           { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
-          { key = "DATABASE_POOL_MAX", value = "4", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "DATABASE_POOL_MAX", value = "3", type = "GENERAL", scope = "RUN_TIME" },
           { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
           { key = "LOG_LEVEL", value = "debug", type = "GENERAL", scope = "RUN_TIME" },
           { key = "STORAGE_DRIVER", value = "s3", type = "GENERAL", scope = "RUN_TIME" },
