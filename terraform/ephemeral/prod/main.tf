@@ -941,12 +941,24 @@ module "monitoring" {
   } : {})
 }
 
-# With public storefronts shop-api requires these (SHOP_REQUIRE_STRIPE) and refuses to start without
-# them, and one failing component fails the whole App Platform deployment. The apply workflow also
-# refuses to run in that case. While the storefronts are private they are optional.
+# shop-api refuses to start without these when the storefronts are public (SHOP_REQUIRE_STRIPE) or
+# when payouts, Connect transfers or originals are on, and one failing component fails the whole App
+# Platform deployment. The apply workflow refuses to run in those cases too.
+locals {
+  stripe_dependent_shop_features = concat(
+    var.storefronts_public ? ["storefronts_public"] : [],
+    [for name, value in {
+      shop_payouts_enabled           = var.shop_payouts_enabled
+      shop_connect_transfers_enabled = var.shop_connect_transfers_enabled
+      shop_originals_enabled         = var.shop_originals_enabled
+    } : name if value == "true"],
+  )
+}
+
 check "shop_api_stripe_secrets" {
   assert {
-    condition     = !var.storefronts_public || nonsensitive(trimspace(var.stripe_shop_secret_key) != "" && trimspace(var.stripe_shop_webhook_secret) != "")
-    error_message = "storefronts_public is true but stripe_shop_secret_key or stripe_shop_webhook_secret is empty: shop-api will not start and the deployment will fail."
+    condition     = length(local.stripe_dependent_shop_features) == 0 || nonsensitive(trimspace(var.stripe_shop_secret_key) != "" && trimspace(var.stripe_shop_webhook_secret) != "")
+    error_message = "${join(", ", local.stripe_dependent_shop_features)} need stripe_shop_secret_key and stripe_shop_webhook_secret: shop-api will not start and the deployment will fail."
   }
 }
+
