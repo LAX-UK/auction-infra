@@ -340,7 +340,7 @@ variable "stripe_payments_webhook_secret" {
   description = "Stripe Payments webhook signing secret (whsec_…) for disputes/refunds."
 }
 
-# --- Shop V1 feature flags (apps/shop-api; wire env when shop-api is deployed to prod) ---
+# --- Shop V1 feature flags (apps/shop-api) ---
 variable "shop_portal_ownership_enabled" {
   type        = string
   default     = "false"
@@ -684,18 +684,225 @@ variable "atg_default_category" {
   description = "ATG CategoryName sent on each auction listing."
 }
 
-variable "atg_listing_private" {
-  type        = string
-  default     = "true"
-  description = "When \"true\", auctions are listed Private (White Label only) rather than on the-saleroom marketplace."
-  validation {
-    condition     = contains(["true", "false"], var.atg_listing_private)
-    error_message = "atg_listing_private must be \"true\" or \"false\"."
-  }
-}
-
 variable "atg_white_label_base_url" {
   type        = string
   default     = ""
   description = "Public White Label origin linked from the admin ATG tab. Empty hides the link."
+}
+
+# --- Rollout switches carried over from the release-line spec (main still reads them). ---
+variable "strict_bid_eligibility_enabled" {
+  type        = bool
+  default     = false
+  description = "STRICT_BID_ELIGIBILITY_ENABLED on web, api and worker: verified email and approved KYC for every self-service bid. Keep the three aligned."
+}
+
+variable "kyc_onboarding_enabled" {
+  type        = bool
+  default     = false
+  description = "KYC_ONBOARDING_ENABLED on web: post-verify KYC onboarding and proactive prompts."
+}
+
+variable "full_buyer_onboarding_enabled" {
+  type        = bool
+  default     = false
+  description = "FULL_BUYER_ONBOARDING_ENABLED on web: the one-time interests and recommendations flow."
+}
+
+variable "marketing_prompts_enabled" {
+  type        = bool
+  default     = false
+  description = "MARKETING_PROMPTS_ENABLED on web: contextual selling and guest-signup prompts."
+}
+
+# --- Storefront launch (Shop, LAX Admin, lax.art). ---
+variable "storefronts_public" {
+  type        = bool
+  default     = false
+  description = "Attach shop.lax.art, admin.shop.lax.art and www.thelax.art to the app, route their identity and webhook paths, and link them from Bid and LAX Account. False keeps the storefront components running on the private network only."
+}
+
+variable "production_migration_through" {
+  type        = string
+  default     = ""
+  description = "PRODUCTION_MIGRATION_THROUGH for the migrate PRE_DEPLOY job (see packages/db/src/production-migration-ceiling.ts). Empty leaves the migrator default."
+}
+
+# --- Identity ---
+variable "enable_auth_ssf_delivery" {
+  type        = string
+  default     = "false"
+  description = "SSF_DELIVERY_ENABLED on auth. Keep false until the SSF receiver runbook has passed on production."
+
+  validation {
+    condition     = contains(["true", "false"], var.enable_auth_ssf_delivery)
+    error_message = "enable_auth_ssf_delivery must be the string \"true\" or \"false\"."
+  }
+}
+
+# --- Per-component image tags. Empty inherits app_image_tag (the cutover SHA). ---
+variable "shop_identity_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-prod-shop-identity (shop-identity and art-identity). Empty inherits app_image_tag."
+}
+variable "shop_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-prod-shop. Empty inherits app_image_tag."
+}
+variable "shop_api_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-prod-shop-api. Empty inherits app_image_tag."
+}
+variable "shop_admin_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-prod-shop-admin. Empty inherits app_image_tag."
+}
+variable "account_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-prod-account. Empty inherits app_image_tag."
+}
+variable "art_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for lax-prod-art. Empty inherits app_image_tag."
+}
+
+# --- Shop and lax.art feature flags not covered above ---
+variable "shop_connect_transfers_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_CONNECT_TRANSFERS_ENABLED: automatic Connect transfers for due payouts."
+  validation {
+    condition     = contains(["true", "false"], var.shop_connect_transfers_enabled)
+    error_message = "shop_connect_transfers_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "shop_editorial_enabled" {
+  type        = string
+  default     = "false"
+  description = "SHOP_EDITORIAL_ENABLED on shop-api (public editorial reads, admin editorial CRUD, general enquiries)."
+  validation {
+    condition     = contains(["true", "false"], var.shop_editorial_enabled)
+    error_message = "shop_editorial_enabled must be \"true\" or \"false\"."
+  }
+}
+variable "art_editorial_enabled" {
+  type        = string
+  default     = "false"
+  description = "ART_EDITORIAL_ENABLED on art (exhibitions, stories, hubs, visit, home placements)."
+  validation {
+    condition     = contains(["true", "false"], var.art_editorial_enabled)
+    error_message = "art_editorial_enabled must be \"true\" or \"false\"."
+  }
+}
+
+# Consumer-law policy values for London Art Exchange Ltd. Confirm with the owner before step 2.
+variable "shop_vat_standard_rate_bp" {
+  type        = string
+  default     = "2000"
+  description = "SHOP_VAT_STANDARD_RATE_BP: UK standard VAT in basis points (2000 = 20%)."
+}
+variable "shop_cancellation_days_after_possession" {
+  type        = string
+  default     = "14"
+  description = "SHOP_CANCELLATION_DAYS_AFTER_POSSESSION: distance-selling cancellation window in days."
+}
+variable "shop_personalised_goods_cancellation_exempt" {
+  type        = string
+  default     = "false"
+  description = "SHOP_PERSONALISED_GOODS_CANCELLATION_EXEMPT: exempt personalised goods from the cancellation right."
+  validation {
+    condition     = contains(["true", "false"], var.shop_personalised_goods_cancellation_exempt)
+    error_message = "shop_personalised_goods_cancellation_exempt must be \"true\" or \"false\"."
+  }
+}
+
+# --- Stripe (Shop and lax.art, London Art Exchange Ltd account) ---
+variable "stripe_shop_secret_key" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Stripe restricted secret key for Shop Checkout. shop-api refuses to start in production without it."
+}
+variable "stripe_shop_publishable_key" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Publishable key for Shop/lax.art Connect.js. When empty, falls back to stripe_publishable_key."
+}
+variable "stripe_shop_webhook_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Shop webhook signing secret (whsec_...) for checkout.session events. shop-api refuses to start in production without it."
+}
+variable "stripe_shop_connect_webhook_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Signing secret for the Shop Connect endpoint (https://shop.lax.art/webhooks/stripe/connect), distinct from Bid api Connect webhooks."
+}
+variable "stripe_shop_connect_platform_key" {
+  type        = string
+  default     = "lax_art"
+  description = "STRIPE_SHOP_CONNECT_PLATFORM_KEY on shop-api. Production payouts require lax_art."
+  validation {
+    condition     = contains(["bid_sandbox", "lax_art"], var.stripe_shop_connect_platform_key)
+    error_message = "stripe_shop_connect_platform_key must be bid_sandbox or lax_art."
+  }
+}
+
+# --- Zoho CRM (worker). Delivery stays off until all three OAuth secrets are set. ---
+variable "zoho_crm_sync_mode" {
+  type        = string
+  default     = "off"
+  description = "Zoho CRM delivery mode on the production worker when OAuth is configured."
+  validation {
+    condition     = contains(["off", "dry_run", "canary", "live"], var.zoho_crm_sync_mode)
+    error_message = "zoho_crm_sync_mode must be off, dry_run, canary, or live."
+  }
+}
+variable "zoho_crm_enabled_event_types" {
+  type        = string
+  default     = ""
+  description = "Comma-separated domain event types allowlisted for Zoho CRM."
+}
+variable "zoho_crm_auction_pipeline" {
+  type        = string
+  default     = ""
+  description = "Deals pipeline API name for platform auction/shop deals."
+}
+variable "zoho_crm_deal_stage_lot_won" {
+  type        = string
+  default     = ""
+  description = "Deal stage when bid.lot_won creates a deal."
+}
+variable "zoho_crm_deal_stage_payment_captured" {
+  type        = string
+  default     = ""
+  description = "Deal stage when payment.captured fires."
+}
+variable "zoho_crm_deal_stage_payment_refunded" {
+  type        = string
+  default     = ""
+  description = "Deal stage when payment.refunded fires."
+}
+variable "zoho_crm_deal_stage_shop_paid" {
+  type        = string
+  default     = ""
+  description = "Deal stage when shop.order.paid creates a deal."
+}
+variable "zoho_crm_lead_conversion_enabled" {
+  type        = string
+  default     = "false"
+  description = "When true, convert Lead to Contact on lot win."
+  validation {
+    condition     = contains(["true", "false"], var.zoho_crm_lead_conversion_enabled)
+    error_message = "zoho_crm_lead_conversion_enabled must be \"true\" or \"false\"."
+  }
 }

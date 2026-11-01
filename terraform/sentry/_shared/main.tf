@@ -63,6 +63,13 @@ locals {
       public_dsn           = false
       p95_ms               = 800
     }
+    account = {
+      platform             = "javascript-nextjs"
+      traces_sample_rate   = 0.05
+      profiles_sample_rate = 0.05
+      public_dsn           = false
+      p95_ms               = 1500
+    }
   }
 
   routing = {

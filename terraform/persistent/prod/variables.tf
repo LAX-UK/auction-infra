@@ -72,3 +72,21 @@ variable "atg_white_label_enabled" {
   default     = false
   description = "Publish auctions.lax.bid proxied through the atg-cookie-shield Worker. Needs a Cloudflare token with Workers Scripts and Workers Routes edit (see auction docs/integrations/atg.md)."
 }
+
+variable "maintenance_enabled" {
+  type        = bool
+  default     = false
+  description = "Put lax.bid, api, auth, ws and account behind the maintenance page. Off outside a planned window."
+}
+
+variable "maintenance_allowed_ips" {
+  type        = list(string)
+  default     = []
+  description = "Staff IPv4/IPv6 addresses or CIDR ranges that bypass the maintenance page (e.g. [\"198.51.100.7\"]). Required when maintenance_enabled is true."
+}
+
+variable "lax_art_dns_enabled" {
+  type        = bool
+  default     = false
+  description = "Create shop.lax.art and admin.shop.lax.art records. Enable only after the lax.art zone is active in Cloudflare."
+}

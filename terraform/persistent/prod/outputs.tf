@@ -14,3 +14,8 @@ output "container_registry_endpoint" {
   value       = one(digitalocean_container_registry.this[*].endpoint)
   description = "DOCR endpoint host (null until the registry is created)."
 }
+
+output "maintenance_hosts" {
+  value       = module.maintenance.routed_hosts
+  description = "Hosts currently behind the maintenance page (empty when maintenance is off)."
+}

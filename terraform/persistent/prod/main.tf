@@ -9,6 +9,7 @@ locals {
     www                  = { name = "www", type = "CNAME", value = local.app_hostname, proxied = true, comment = "www redirect to apex (handled by Cloudflare redirect rule)" }
     api                  = { name = "api", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod api App Platform hostname" }
     auth                 = { name = "auth", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod auth App Platform hostname" }
+    account              = { name = "account", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod LAX Account portal App Platform hostname" }
     ws                   = { name = "ws", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod ws App Platform hostname" }
     event                = { name = "event", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod opening-event RSVP landing (event.lax.bid)" }
     gtm                  = { name = "gtm", type = "CNAME", value = "eum.stape.io", proxied = false, comment = "lax prod sGTM via Stape (DNS-only; Stape terminates TLS on eum.stape.io)" }
@@ -70,12 +71,70 @@ module "atg_white_label" {
   enabled                = var.atg_white_label_enabled
 }
 
+# Planned-maintenance page for the go-live window (off by default). Staff on the allow-list reach
+# the origin; everyone else gets a branded 503. Toggle with maintenance_enabled.
+module "maintenance" {
+  source      = "../../modules/maintenance-page"
+  account_id  = var.cloudflare_account_id
+  zone_id     = module.cloudflare_domain.zone_id
+  hosts       = ["lax.bid", "api.lax.bid", "auth.lax.bid", "ws.lax.bid", "account.lax.bid"]
+  enabled     = var.maintenance_enabled
+  allowed_ips = var.maintenance_allowed_ips
+}
+
+# Shop and LAX Admin hostnames on lax.art, defined ahead of the storefront launch. They resolve to
+# the app but stay unrouted until the ephemeral layer sets storefronts_public = true. The lax.art
+# zone must already exist in this Cloudflare account (added by the owner with the registrar).
+data "cloudflare_zone" "lax_art" {
+  count = var.lax_art_dns_enabled ? 1 : 0
+  name  = "lax.art"
+}
+
+locals {
+  lax_art_records = var.lax_art_dns_enabled ? {
+    shop = { name = "shop", proxied = true, comment = "LAX Shop storefront (shop.lax.art) App Platform hostname" }
+    # DNS-only: Cloudflare Universal SSL covers one subdomain level (*.lax.art), not admin.shop.lax.art,
+    # so App Platform terminates TLS for this host.
+    shop_admin = { name = "admin.shop", proxied = false, comment = "LAX Admin (admin.shop.lax.art) App Platform hostname, DNS-only" }
+  } : {}
+}
+
+resource "cloudflare_record" "lax_art" {
+  for_each = local.lax_art_records
+
+  zone_id = data.cloudflare_zone.lax_art[0].id
+  name    = each.value.name
+  type    = "CNAME"
+  content = local.app_hostname
+  proxied = each.value.proxied
+  ttl     = 1
+  comment = each.value.comment
+}
+
 module "media" {
-  source               = "../../modules/digitalocean-spaces"
-  bucket_name          = "lax-media"
-  region               = local.region
-  environment          = local.environment
-  cors_allowed_origins = ["https://lax.bid", "https://api.lax.bid", "https://auth.lax.bid", "https://ws.lax.bid", "https://test.lax.bid", "https://test-api.lax.bid", "https://test-auth.lax.bid", "https://test-ws.lax.bid"]
+  source      = "../../modules/digitalocean-spaces"
+  bucket_name = "lax-media"
+  region      = local.region
+  environment = local.environment
+  # One bucket serves both environments by prefix, so both hosts lists live here.
+  cors_allowed_origins = [
+    "https://lax.bid",
+    "https://api.lax.bid",
+    "https://auth.lax.bid",
+    "https://ws.lax.bid",
+    "https://account.lax.bid",
+    "https://shop.lax.art",
+    "https://admin.shop.lax.art",
+    "https://www.thelax.art",
+    "https://test.lax.bid",
+    "https://test-api.lax.bid",
+    "https://test-auth.lax.bid",
+    "https://test-ws.lax.bid",
+    "https://test-account.lax.bid",
+    "https://test-shop.lax.bid",
+    "https://test-shop-admin.lax.bid",
+    "https://test-art.lax.bid",
+  ]
 }
 
 module "project" {

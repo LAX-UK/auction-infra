@@ -1,17 +1,21 @@
 locals {
-  environment          = "prod"
-  region               = "lon1"
-  app_platform_region  = "lon"
-  redis_region         = "lon1"
-  cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://lax.bid,https://api.lax.bid,https://auth.lax.bid,https://ws.lax.bid,https://event.lax.bid"
-  oidc_issuer_url      = "https://auth.lax.bid"
-  api_public_url       = "https://api.lax.bid"
-  web_origin           = "https://lax.bid"
-  event_origin         = "https://event.lax.bid"
-  ws_public_url        = "wss://ws.lax.bid"
-  media_public_url     = "https://lax-media.lon1.cdn.digitaloceanspaces.com"
-  cdn_public_url       = "https://cdn.lax.bid"
+  environment         = "prod"
+  region              = "lon1"
+  app_platform_region = "lon"
+  redis_region        = "lon1"
+  cookie_domain       = ".lax.bid"
+  # Storefront hosts are trusted only once they are routed to this app (var.storefronts_public).
+  cors_allowed_origins = join(",", concat(
+    ["https://lax.bid", "https://api.lax.bid", "https://auth.lax.bid", "https://ws.lax.bid", "https://event.lax.bid", "https://${local.domain.account}"],
+    var.storefronts_public ? ["https://${local.domain.shop}", "https://${local.domain.shop_admin}", "https://${local.domain.art}"] : [],
+  ))
+  oidc_issuer_url  = "https://auth.lax.bid"
+  api_public_url   = "https://api.lax.bid"
+  web_origin       = "https://lax.bid"
+  event_origin     = "https://event.lax.bid"
+  ws_public_url    = "wss://ws.lax.bid"
+  media_public_url = "https://lax-media.lon1.cdn.digitaloceanspaces.com"
+  cdn_public_url   = "https://cdn.lax.bid"
   cloudflare_proxy_cidrs = join(",", [
     "173.245.48.0/20",
     "103.21.244.0/22",
@@ -37,17 +41,31 @@ locals {
     "2c0f:f248::/32",
   ])
 
+  # Production hosts registered in packages/identity-contracts/src/clients.ts.
   domain = {
     web        = "lax.bid"
     api        = "api.lax.bid"
     auth       = "auth.lax.bid"
-    shop       = "shop.lax.bid"
-    shop_admin = "shop-admin.lax.bid"
+    account    = "account.lax.bid"
+    shop       = "shop.lax.art"
+    shop_admin = "admin.shop.lax.art"
+    art        = "www.thelax.art"
     ws         = "ws.lax.bid"
     event      = "event.lax.bid"
     media      = "media.lax.bid"
     gtm        = "gtm.lax.bid"
   }
+
+  # Public product links shown by Bid and LAX Account. An unset product is omitted, so Shop and
+  # lax.art stay unlinked until they are launched.
+  storefront_link_env_web = var.storefronts_public ? [
+    { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+    { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+  ] : []
+  storefront_link_env_account = var.storefronts_public ? [
+    { key = "LAX_SHOP_PUBLIC_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+    { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+  ] : []
 
   sgtm_endpoint_url = "https://${local.domain.gtm}"
 }
@@ -69,6 +87,72 @@ resource "random_password" "check_in_token_secret" {
   special = false
 }
 
+resource "random_password" "identity_machine_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "auth_metrics_token" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "oidc_bid_web_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "oidc_shop_web_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "oidc_shop_admin_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "oidc_account_web_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "oidc_art_web_secret" {
+  length  = 48
+  special = false
+}
+
+resource "random_id" "bid_bff_session_encryption_key" {
+  byte_length = 32
+}
+
+resource "random_id" "shop_admin_session_encryption_key" {
+  byte_length = 32
+}
+
+resource "random_id" "account_session_encryption_key" {
+  byte_length = 32
+}
+
+resource "random_id" "shop_identity_token_encryption_key" {
+  byte_length = 32
+}
+
+resource "random_password" "shop_api_metrics_token" {
+  length  = 32
+  special = false
+}
+
+resource "random_password" "shop_api_bff_token" {
+  length  = 48
+  special = false
+}
+
+resource "random_password" "shop_editorial_preview_secret" {
+  length  = 48
+  special = false
+}
+
 locals {
   effective_better_auth_secret       = var.better_auth_secret != "" ? var.better_auth_secret : random_password.better_auth_secret.result
   effective_check_in_token_secret    = var.check_in_token_secret != "" ? var.check_in_token_secret : random_password.check_in_token_secret.result
@@ -77,6 +161,22 @@ locals {
   effective_shopify_webhook_secret   = var.shopify_webhook_secret != "" ? var.shopify_webhook_secret : "pending-shopify-webhook-secret"
   effective_wordpress_secret         = var.wordpress_webhook_secret != "" ? var.wordpress_webhook_secret : "pending-wordpress-webhook-secret"
   effective_email_unsubscribe_secret = var.email_unsubscribe_secret != "" ? var.email_unsubscribe_secret : random_password.email_unsubscribe_secret.result
+
+  rolling_image_tag       = var.app_image_tag != "" ? var.app_image_tag : local.environment
+  shop_identity_image_tag = var.shop_identity_image_tag != "" ? var.shop_identity_image_tag : local.rolling_image_tag
+  shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
+  shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
+  shop_admin_image_tag    = var.shop_admin_image_tag != "" ? var.shop_admin_image_tag : local.rolling_image_tag
+  art_image_tag           = var.art_image_tag != "" ? var.art_image_tag : local.rolling_image_tag
+  account_image_tag       = var.account_image_tag != "" ? var.account_image_tag : local.rolling_image_tag
+
+  production_migration_env = var.production_migration_through != "" ? [
+    { key = "PRODUCTION_MIGRATION_THROUGH", value = var.production_migration_through, type = "GENERAL", scope = "RUN_TIME" },
+  ] : []
+
+  strict_bid_eligibility_env = [
+    { key = "STRICT_BID_ELIGIBILITY_ENABLED", value = tostring(var.strict_bid_eligibility_enabled), type = "GENERAL", scope = "RUN_TIME" },
+  ]
 
   common_secret_env = [
     { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -130,6 +230,11 @@ resource "random_password" "api_app" {
   special = true
 }
 
+resource "random_password" "shop_app" {
+  length  = 32
+  special = true
+}
+
 resource "random_password" "worker_app" {
   length  = 32
   special = true
@@ -173,13 +278,23 @@ module "postgres_rbac" {
   roles = {
     auth_app   = { password = random_password.auth_app.result }
     api_app    = { password = random_password.api_app.result }
+    shop_app   = { password = random_password.shop_app.result, default_table_privileges = false, default_sequence_privileges = false }
     worker_app = { password = random_password.worker_app.result }
   }
 }
 
 locals {
+  zoho_crm_oauth_configured    = trimspace(var.zoho_refresh_token) != "" && trimspace(var.zoho_client_id) != "" && trimspace(var.zoho_client_secret) != ""
+  zoho_crm_sync_mode           = local.zoho_crm_oauth_configured ? var.zoho_crm_sync_mode : "off"
+  zoho_crm_enabled_event_types = local.zoho_crm_oauth_configured ? var.zoho_crm_enabled_event_types : ""
+  # Guards against production OAuth credentials pointing at a sandbox org.
+  zoho_crm_org_env = local.zoho_crm_oauth_configured ? [
+    { key = "ZOHO_CRM_EXPECTED_ORG_TYPE", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+  ] : []
+
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+  database_url_shop   = "postgresql://shop_app:${urlencode(random_password.shop_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_worker = "postgresql://worker_app:${urlencode(random_password.worker_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   auth_sentry_env = [
     for item in local.sentry_env_for["auth"] :
@@ -201,7 +316,7 @@ locals {
       health_check_path = "/api/health"
       domain            = local.domain.web
       primary_domain    = true
-      env = concat(local.common_secret_env, local.sentry_env_for["web"], local.org_module_hidden_env_web, [
+      env = concat(local.common_secret_env, local.sentry_env_for["web"], local.org_module_hidden_env_web, local.strict_bid_eligibility_env, local.storefront_link_env_web, [
         { key = "NEXT_PUBLIC_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_AUTH_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_WS_URL", value = local.ws_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -216,7 +331,15 @@ locals {
         { key = "NEXT_PUBLIC_COOKIE_DOMAIN", value = local.cookie_domain, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "CSP_ENFORCE", value = var.csp_enforce, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "NEXT_PUBLIC_CSP_REPORT_URI", value = var.next_public_csp_report_uri, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" }
+        { key = "NEXT_PUBLIC_CSP_REPORT_URI", value = var.next_public_csp_report_uri, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+        { key = "NEXT_PUBLIC_SITE_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "BID_BFF_SESSION_ENCRYPTION_KEY", value = random_id.bid_bff_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "KYC_ONBOARDING_ENABLED", value = tostring(var.kyc_onboarding_enabled), type = "GENERAL", scope = "RUN_TIME" },
+        { key = "FULL_BUYER_ONBOARDING_ENABLED", value = tostring(var.full_buyer_onboarding_enabled), type = "GENERAL", scope = "RUN_TIME" },
+        { key = "MARKETING_PROMPTS_ENABLED", value = tostring(var.marketing_prompts_enabled), type = "GENERAL", scope = "RUN_TIME" },
       ])
     },
     {
@@ -230,7 +353,7 @@ locals {
       health_check_path = "/health/live"
       domain            = local.domain.api
       primary_domain    = false
-      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.sentry_env_for["api"], local.org_module_hidden_env_api, [
+      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.sentry_env_for["api"], local.org_module_hidden_env_api, local.strict_bid_eligibility_env, [
         { key = "DATABASE_URL", value = local.database_url_api, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_API", value = local.database_url_api, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
@@ -241,6 +364,8 @@ locals {
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "STORAGE_DRIVER", value = "s3", type = "GENERAL", scope = "RUN_TIME" },
         { key = "S3_BUCKET", value = "lax-media", type = "GENERAL", scope = "RUN_TIME" },
         { key = "S3_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
@@ -302,16 +427,19 @@ locals {
       ])
     },
     {
-      name              = "auth"
-      kind              = "service"
-      source_dir        = "/"
-      dockerfile_path   = "apps/auth/Dockerfile"
-      http_port         = 3003
-      instance_size     = "professional-xs"
-      instance_count    = 2
-      health_check_path = "/health/live"
-      domain            = local.domain.auth
-      primary_domain    = false
+      name            = "auth"
+      kind            = "service"
+      source_dir      = "/"
+      dockerfile_path = "apps/auth/Dockerfile"
+      http_port       = 3003
+      instance_size   = "professional-xs"
+      instance_count  = 2
+      # Traffic is admitted only once the issuer, its database and Redis are ready.
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 15
+      domain                             = local.domain.auth
+      primary_domain                     = false
       env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
         { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
@@ -320,16 +448,25 @@ locals {
         # send-reset-password / databaseHooks.user.create.after hooks via IEmailService.enqueue().
         { key = "DATABASE_POOL_MAX", value = "8", type = "GENERAL", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        # Account deletion asks LAX Shop for blockers (open orders, unpaid payouts) before it proceeds.
+        { key = "SHOP_API_INTERNAL_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGIN", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_ORIGIN", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
         # App Platform connects through private 10.x ingress addresses. Trust only that boundary
         # so the issuer can use DigitalOcean's forwarded client chain for shared rate-limit keys.
         { key = "AUTH_TRUSTED_PROXY_CIDRS", value = "10.0.0.0/8", type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "METRICS_TOKEN", value = random_password.auth_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SSF_DELIVERY_ENABLED", value = var.enable_auth_ssf_delivery, type = "GENERAL", scope = "RUN_TIME" },
         { key = "APPLE_DOMAIN_ASSOCIATION", value = var.apple_domain_association, type = "SECRET", scope = "RUN_TIME" },
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
@@ -396,6 +533,253 @@ locals {
       health_check_period_seconds        = 30
       env                                = []
     },
+    # Storefront and LAX Account components. Pool sizes keep the cluster total at 57 of the
+    # ~97 usable connections on db-s-2vcpu-4gb: api 8x2, auth 8x2, worker 8, shop-api 6,
+    # shop-identity 3, art-identity 3, migrate default 5.
+    {
+      name                               = "shop-identity"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-identity/Dockerfile"
+      image_repository                   = "lax-prod-shop-identity"
+      image_tag                          = local.shop_identity_image_tag
+      http_port                          = 3010
+      instance_size                      = "professional-xs"
+      instance_count                     = 1
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 30
+      health_check_period_seconds        = 10
+      env = concat([
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_POOL_MAX", value = "3", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-shop-web", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.shop}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.shop}/signed-out", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_SUCCESS_REDIRECT_URI", value = "/account", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_TOKEN_ENCRYPTION_KEY", value = random_id.shop_identity_token_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+      ], local.sentry_env_for["shop-identity"])
+    },
+    {
+      name                               = "art-identity"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-identity/Dockerfile"
+      image_repository                   = "lax-prod-shop-identity"
+      image_tag                          = local.shop_identity_image_tag
+      http_port                          = 3010
+      instance_size                      = "professional-xs"
+      instance_count                     = 1
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 30
+      health_check_period_seconds        = 10
+      env = concat([
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_POOL_MAX", value = "3", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-art-web", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_art_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.art}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_POST_LOGOUT_REDIRECT_URI", value = "https://${local.domain.art}/", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_SUCCESS_REDIRECT_URI", value = "/account", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_TOKEN_ENCRYPTION_KEY", value = random_id.shop_identity_token_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+      ], local.sentry_env_for["shop-identity"])
+    },
+    {
+      name                               = "shop-api"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-api/Dockerfile"
+      image_repository                   = "lax-prod-shop-api"
+      image_tag                          = local.shop_api_image_tag
+      http_port                          = 3011
+      instance_size                      = "professional-xs"
+      instance_count                     = 1
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 30
+      health_check_period_seconds        = 10
+      env = concat([
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "APP_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "PORT", value = "3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_POOL_MAX", value = "6", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_PUBLIC_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
+        # Verifies the identity service's machine token on the internal deletion-eligibility route.
+        { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_SECRET_KEY", value = var.stripe_shop_secret_key, type = "SECRET", scope = "RUN_TIME" },
+        {
+          key   = "STRIPE_PUBLISHABLE_KEY"
+          value = var.stripe_shop_publishable_key != "" ? var.stripe_shop_publishable_key : var.stripe_publishable_key
+          type  = "GENERAL"
+          scope = "RUN_TIME"
+        },
+        { key = "STRIPE_WEBHOOK_SECRET", value = var.stripe_shop_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_SHOP_CONNECT_WEBHOOK_SECRET", value = var.stripe_shop_connect_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "STRIPE_SHOP_CONNECT_PLATFORM_KEY", value = var.stripe_shop_connect_platform_key, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "METRICS_TOKEN", value = random_password.shop_api_metrics_token.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_PORTAL_OWNERSHIP_ENABLED", value = var.shop_portal_ownership_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_ADMIN_ENABLED", value = var.shop_admin_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_CONNECT_TRANSFERS_ENABLED", value = var.shop_connect_transfers_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_THIRD_PARTY_ENABLED", value = var.shop_third_party_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_ORIGINALS_ENABLED", value = var.shop_originals_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_MERCHANDISE_ENABLED", value = var.shop_merchandise_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_EDITORIAL_ENABLED", value = var.shop_editorial_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_EDITORIAL_PREVIEW_SECRET", value = random_password.shop_editorial_preview_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "S3_BUCKET", value = "lax-media", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "S3_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "S3_ENDPOINT", value = "https://${local.region}.digitaloceanspaces.com", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "S3_ACCESS_KEY_ID", value = local.effective_spaces_access_key_id, type = "SECRET", scope = "RUN_TIME" },
+        { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_MEDIA_PUBLIC_BASE_URL", value = local.media_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_OPS_ALERT_EMAIL", value = var.shop_ops_alert_email, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_OPS_FINANCE_CLI_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_VAT_STANDARD_RATE_BP", value = var.shop_vat_standard_rate_bp, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_CANCELLATION_DAYS_AFTER_POSSESSION", value = var.shop_cancellation_days_after_possession, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_PERSONALISED_GOODS_CANCELLATION_EXEMPT", value = var.shop_personalised_goods_cancellation_exempt, type = "GENERAL", scope = "RUN_TIME" },
+      ], local.sentry_env_for["shop-api"])
+    },
+    {
+      name                               = "shop-admin"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop-admin/Dockerfile"
+      image_repository                   = "lax-prod-shop-admin"
+      image_tag                          = local.shop_admin_image_tag
+      http_port                          = 3030
+      instance_size                      = "professional-xs"
+      instance_count                     = 1
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = var.storefronts_public ? local.domain.shop_admin : null
+      env = [
+        # The staff product switcher asks Bid which tools the signed-in person may open.
+        { key = "BID_API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-shop-admin", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_ADMIN_PUBLIC_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_ADMIN_SESSION_ENCRYPTION_KEY", value = random_id.shop_admin_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+      ]
+    },
+    {
+      name                               = "account"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/account/Dockerfile"
+      image_repository                   = "lax-prod-account"
+      image_tag                          = local.account_image_tag
+      http_port                          = 3040
+      instance_size                      = "professional-xs"
+      instance_count                     = 2
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = local.domain.account
+      env = concat([
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_ID", value = "lax-account-web", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        # Read-only portfolio: Account exchanges for lax.portfolio.read tokens and reads each product.
+        { key = "LAX_BID_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_SHOP_API_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = random_id.account_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
+      ], local.storefront_link_env_account)
+    },
+    {
+      name                               = "shop"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/shop/Dockerfile"
+      image_repository                   = "lax-prod-shop"
+      image_tag                          = local.shop_image_tag
+      http_port                          = 3020
+      instance_size                      = "professional-xs"
+      instance_count                     = 1
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = var.storefronts_public ? local.domain.shop : null
+      env = concat([
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
+        # Public shop origin: ingress routes auth/commerce BFF paths to shop-identity on this host.
+        { key = "SHOP_IDENTITY_BASE_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_IDENTITY_INTERNAL_BASE_URL", value = "http://shop-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
+      ], local.sentry_env_for["shop"])
+    },
+    {
+      name                               = "art"
+      kind                               = "service"
+      source_dir                         = "/"
+      dockerfile_path                    = "apps/art/Dockerfile"
+      image_repository                   = "lax-prod-art"
+      image_tag                          = local.art_image_tag
+      http_port                          = 3050
+      instance_size                      = "professional-xs"
+      instance_count                     = 1
+      health_check_path                  = "/health/live"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = var.storefronts_public ? local.domain.art : null
+      env = concat([
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
+        # Names must match apps/art/src/env.server.ts (ART_IDENTITY_*), not the Shop storefront's SHOP_IDENTITY_*.
+        { key = "ART_IDENTITY_BASE_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ART_IDENTITY_INTERNAL_BASE_URL", value = "http://art-identity:3010", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_PUBLIC_BASE_URL", value = "https://${local.domain.auth}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_PUBLIC_URL", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "WEB_ORIGIN", value = "https://${local.domain.web}", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "SHOP_PAYOUTS_ENABLED", value = var.shop_payouts_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ART_EDITORIAL_ENABLED", value = var.art_editorial_enabled, type = "GENERAL", scope = "RUN_TIME" },
+      ], local.sentry_env_for["art"])
+    },
     {
       name            = "worker"
       kind            = "worker"
@@ -403,7 +787,7 @@ locals {
       dockerfile_path = "apps/worker/Dockerfile"
       instance_size   = "professional-xs"
       instance_count  = 1
-      env = concat(local.email_common_env, local.sentry_env_for["worker"], [
+      env = concat(local.email_common_env, local.sentry_env_for["worker"], local.strict_bid_eligibility_env, local.zoho_crm_org_env, [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "APP_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "DATABASE_URL", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
@@ -421,7 +805,19 @@ locals {
         { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CAMPAIGNS_API_KEY", value = var.zoho_campaigns_api_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CAMPAIGNS_LIST_KEY", value = var.zoho_campaigns_list_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "ZOHO_CRM_SYNC_MODE", value = "off", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CLIENT_ID", value = var.zoho_client_id, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_CLIENT_SECRET", value = var.zoho_client_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_REFRESH_TOKEN", value = var.zoho_refresh_token, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_API_HOST", value = "https://www.zohoapis.eu", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_SYNC_MODE", value = local.zoho_crm_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_ENABLED_EVENT_TYPES", value = local.zoho_crm_enabled_event_types, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_AUCTION_PIPELINE", value = var.zoho_crm_auction_pipeline, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_LOT_WON", value = var.zoho_crm_deal_stage_lot_won, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_CAPTURED", value = var.zoho_crm_deal_stage_payment_captured, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_PAYMENT_REFUNDED", value = var.zoho_crm_deal_stage_payment_refunded, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_DEAL_STAGE_SHOP_PAID", value = var.zoho_crm_deal_stage_shop_paid, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_LEAD_CONVERSION_ENABLED", value = var.zoho_crm_lead_conversion_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
         { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "brevo", type = "GENERAL", scope = "RUN_TIME" },
         { key = "BREVO_API_KEY", value = var.brevo_api_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "BREVO_LIST_ID", value = var.brevo_list_id, type = "GENERAL", scope = "RUN_TIME" },
@@ -445,7 +841,6 @@ locals {
         { key = "ATG_PLATFORM_CODE", value = var.atg_platform_code, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_INCREMENT_SET_ID", value = var.atg_increment_set_id, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_DEFAULT_CATEGORY", value = var.atg_default_category, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ATG_LISTING_PRIVATE", value = var.atg_listing_private, type = "GENERAL", scope = "RUN_TIME" }
       ])
     },
     {
@@ -453,16 +848,26 @@ locals {
       kind            = "job"
       source_dir      = "/"
       dockerfile_path = "docker/migrate.Dockerfile"
-      run_command     = "node packages/db/dist/migrate-prod.js"
-      instance_size   = "professional-xs"
-      instance_count  = 1
-      env = [
+      # migrate-prod.js applies the staged production ceiling and re-applies role grants;
+      # configure-oidc-clients.js then registers every OIDC client from the shared registry.
+      run_command    = "sh -ceu 'node packages/db/dist/migrate-prod.js && node packages/db/dist/scripts/configure-oidc-clients.js'"
+      instance_size  = "professional-xs"
+      instance_count = 1
+      env = concat([
         { key = "DATABASE_URL_OWNER", value = module.postgres.owner_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "AUTH_APP_DB_PASSWORD", value = random_password.auth_app.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_APP_DB_PASSWORD", value = random_password.api_app.result, type = "SECRET", scope = "RUN_TIME" },
-        { key = "WORKER_APP_DB_PASSWORD", value = random_password.worker_app.result, type = "SECRET", scope = "RUN_TIME" }
-      ]
+        { key = "SHOP_APP_DB_PASSWORD", value = random_password.shop_app.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "WORKER_APP_DB_PASSWORD", value = random_password.worker_app.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "APP_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_WEB", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_ART_WEB", value = random_password.oidc_art_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
+      ], local.production_migration_env)
     }
   ]
 }
@@ -478,14 +883,37 @@ module "app" {
   image_tag            = var.app_image_tag
   docr_registry_name   = var.docr_registry_name
   components           = local.components
-  path_routes = [
+  path_routes = concat([
     {
       authority   = local.domain.web
       path_prefix = "/q"
       component   = "api"
     },
-  ]
+  ], var.storefronts_public ? local.storefront_path_routes : [])
   depends_on = [module.postgres_rbac]
+}
+
+locals {
+  # Storefront ingress, attached with the storefront domains when var.storefronts_public is true.
+  storefront_path_routes = concat([
+    {
+      authority   = local.domain.shop
+      path_prefix = "/webhooks"
+      component   = "shop-api"
+    },
+  ], module.shop_identity_routes.path_routes, module.art_identity_routes.path_routes)
+}
+
+module "shop_identity_routes" {
+  source    = "../../modules/storefront-identity-routes"
+  authority = local.domain.shop
+  component = "shop-identity"
+}
+
+module "art_identity_routes" {
+  source    = "../../modules/storefront-identity-routes"
+  authority = local.domain.art
+  component = "art-identity"
 }
 
 module "monitoring" {
@@ -494,12 +922,27 @@ module "monitoring" {
   alert_email         = var.ops_alert_email
   postgres_cluster_id = module.postgres.id
   redis_cluster_id    = module.redis.id
-  uptime_targets = {
-    web   = "https://${local.domain.web}/"
-    api   = "https://${local.domain.api}/health/live"
-    auth  = "https://${local.domain.auth}/health/live"
-    ws    = "https://${local.domain.ws}/health/live"
-    event = "https://${local.domain.event}/"
-    gtm   = "https://${local.domain.gtm}/healthy"
+  depends_on          = [module.app]
+  uptime_targets = merge({
+    web     = "https://${local.domain.web}/"
+    api     = "https://${local.domain.api}/health/live"
+    auth    = "https://${local.domain.auth}/health/live"
+    account = "https://${local.domain.account}/health/live"
+    ws      = "https://${local.domain.ws}/health/live"
+    event   = "https://${local.domain.event}/"
+    gtm     = "https://${local.domain.gtm}/healthy"
+    }, var.storefronts_public ? {
+    shop       = "https://${local.domain.shop}/health/ready"
+    art        = "https://${local.domain.art}/health/live"
+    shop_admin = "https://${local.domain.shop_admin}/health/ready"
+  } : {})
+}
+
+# shop-api refuses to start in production without these, and one failing component fails the whole
+# App Platform deployment. The apply workflow also refuses to run without them.
+check "shop_api_stripe_secrets" {
+  assert {
+    condition     = nonsensitive(trimspace(var.stripe_shop_secret_key) != "" && trimspace(var.stripe_shop_webhook_secret) != "")
+    error_message = "stripe_shop_secret_key and stripe_shop_webhook_secret are empty: shop-api will not start and the deployment will fail."
   }
 }
