@@ -628,6 +628,9 @@ locals {
         # Verifies the identity service's machine token on the internal deletion-eligibility route.
         { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
+        # Stripe is required only once the storefronts are public; until then shop-api starts
+        # without it and keeps checkout, refunds and Connect payouts disabled.
+        { key = "SHOP_REQUIRE_STRIPE", value = tostring(var.storefronts_public), type = "GENERAL", scope = "RUN_TIME" },
         { key = "STRIPE_SECRET_KEY", value = var.stripe_shop_secret_key, type = "SECRET", scope = "RUN_TIME" },
         {
           key   = "STRIPE_PUBLISHABLE_KEY"
@@ -938,11 +941,12 @@ module "monitoring" {
   } : {})
 }
 
-# shop-api refuses to start in production without these, and one failing component fails the whole
-# App Platform deployment. The apply workflow also refuses to run without them.
+# With public storefronts shop-api requires these (SHOP_REQUIRE_STRIPE) and refuses to start without
+# them, and one failing component fails the whole App Platform deployment. The apply workflow also
+# refuses to run in that case. While the storefronts are private they are optional.
 check "shop_api_stripe_secrets" {
   assert {
-    condition     = nonsensitive(trimspace(var.stripe_shop_secret_key) != "" && trimspace(var.stripe_shop_webhook_secret) != "")
-    error_message = "stripe_shop_secret_key and stripe_shop_webhook_secret are empty: shop-api will not start and the deployment will fail."
+    condition     = !var.storefronts_public || nonsensitive(trimspace(var.stripe_shop_secret_key) != "" && trimspace(var.stripe_shop_webhook_secret) != "")
+    error_message = "storefronts_public is true but stripe_shop_secret_key or stripe_shop_webhook_secret is empty: shop-api will not start and the deployment will fail."
   }
 }

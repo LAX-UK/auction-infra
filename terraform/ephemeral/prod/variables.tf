@@ -827,7 +827,7 @@ variable "stripe_shop_secret_key" {
   type        = string
   default     = ""
   sensitive   = true
-  description = "Stripe restricted secret key for Shop Checkout. shop-api refuses to start in production without it."
+  description = "Stripe restricted secret key for Shop Checkout. Required once storefronts_public is true; until then shop-api runs with checkout disabled."
 }
 variable "stripe_shop_publishable_key" {
   type        = string
@@ -839,7 +839,7 @@ variable "stripe_shop_webhook_secret" {
   type        = string
   default     = ""
   sensitive   = true
-  description = "Shop webhook signing secret (whsec_...) for checkout.session events. shop-api refuses to start in production without it."
+  description = "Shop webhook signing secret (whsec_...) for checkout.session events. Required once storefronts_public is true."
 }
 variable "stripe_shop_connect_webhook_secret" {
   type        = string
