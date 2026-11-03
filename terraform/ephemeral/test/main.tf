@@ -264,6 +264,11 @@ locals {
   zoho_crm_sync_mode           = local.zoho_crm_oauth_configured ? var.zoho_crm_sync_mode : "off"
   zoho_crm_enabled_event_types = local.zoho_crm_oauth_configured ? var.zoho_crm_enabled_event_types : ""
 
+  # Zoho artwork sync: stays off unless the OAuth trio is configured. Reading signed notices
+  # requires the worker to process inbound webhook events.
+  zoho_artwork_sync_mode      = local.zoho_crm_oauth_configured ? var.zoho_artwork_sync_mode : "off"
+  zoho_artwork_writeback_mode = local.zoho_crm_oauth_configured ? var.zoho_artwork_writeback_mode : "off"
+
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_shop   = "postgresql://shop_app:${urlencode(random_password.shop_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
@@ -384,7 +389,11 @@ locals {
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "TURNSTILE_SECRET_KEY", value = var.turnstile_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" }
-      ])
+        ],
+        trimspace(var.zoho_artwork_webhook_secret) != "" ? [
+          { key = "ZOHO_ARTWORK_WEBHOOK_SECRET", value = var.zoho_artwork_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
+        ] : [],
+      )
     },
     {
       name                               = "auth"
@@ -762,6 +771,9 @@ locals {
           { key = "ZOHO_CRM_DEAL_STAGE_SHOP_PAID", value = var.zoho_crm_deal_stage_shop_paid, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_CRM_LEAD_CONVERSION_ENABLED", value = var.zoho_crm_lead_conversion_enabled, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_ARTWORK_SYNC_MODE", value = local.zoho_artwork_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_ARTWORK_WRITEBACK_MODE", value = local.zoho_artwork_writeback_mode, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "WEBHOOK_EVENTS_PROCESS", value = local.zoho_artwork_sync_mode != "off" ? "true" : "false", type = "GENERAL", scope = "RUN_TIME" },
           { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "none", type = "GENERAL", scope = "RUN_TIME" },
           { key = "CRON_INTERNAL_SECRET", value = local.effective_cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
           { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },

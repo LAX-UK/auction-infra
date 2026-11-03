@@ -192,6 +192,30 @@ variable "zoho_crm_sync_mode" {
     error_message = "zoho_crm_sync_mode must be off, dry_run, canary, or live."
   }
 }
+variable "zoho_artwork_sync_mode" {
+  type        = string
+  default     = "off"
+  description = "Zoho Products to artwork register sync mode on the test worker; forced to off unless Zoho OAuth is configured."
+  validation {
+    condition     = contains(["off", "dry_run", "live"], var.zoho_artwork_sync_mode)
+    error_message = "zoho_artwork_sync_mode must be off, dry_run, or live."
+  }
+}
+variable "zoho_artwork_writeback_mode" {
+  type        = string
+  default     = "off"
+  description = "Artwork register to Zoho Products write-back mode on the test worker; forced to off unless Zoho OAuth is configured."
+  validation {
+    condition     = contains(["off", "dry_run", "live"], var.zoho_artwork_writeback_mode)
+    error_message = "zoho_artwork_writeback_mode must be off, dry_run, or live."
+  }
+}
+variable "zoho_artwork_webhook_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "Shared secret (32+ characters) the Zoho workflow sends as X-LAX-Webhook-Secret to the API. Empty leaves the route answering 503."
+}
 variable "zoho_crm_enabled_event_types" {
   type        = string
   default     = "user.registered"
