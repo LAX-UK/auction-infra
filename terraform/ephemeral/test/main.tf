@@ -323,7 +323,7 @@ locals {
         { key = "NEXT_PUBLIC_CSP_REPORT_URI", value = var.next_public_csp_report_uri, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_ALLOW_INDEXING", value = "false", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
-      ])
+      ], local.feature_env.web)
     },
     {
       name              = "api"
