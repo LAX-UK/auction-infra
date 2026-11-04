@@ -699,3 +699,13 @@ variable "atg_white_label_base_url" {
   default     = ""
   description = "Public White Label origin linked from the admin ATG tab. Empty hides the link."
 }
+
+variable "zoho_crm_lead_status_new" {
+  type        = string
+  default     = "New (Unassigned)"
+  description = "Zoho CRM Lead Status picklist value for new website leads."
+  validation {
+    condition     = trimspace(var.zoho_crm_lead_status_new) != ""
+    error_message = "zoho_crm_lead_status_new must not be empty."
+  }
+}

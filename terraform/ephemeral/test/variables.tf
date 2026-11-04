@@ -322,6 +322,16 @@ variable "zoho_crm_lead_conversion_enabled" {
   }
 }
 
+variable "zoho_crm_lead_status_new" {
+  type        = string
+  default     = "New (Unassigned)"
+  description = "Zoho CRM Lead Status picklist value for new website leads. The Zoho sandbox calls it \"New\"."
+  validation {
+    condition     = trimspace(var.zoho_crm_lead_status_new) != ""
+    error_message = "zoho_crm_lead_status_new must not be empty."
+  }
+}
+
 # --- Email pipeline (Postmark transactional + Zoho Campaigns newsletter push) ---
 # Test sends through the isolated Postmark test server / mail.test.lax.bid domain.
 variable "email_provider" {

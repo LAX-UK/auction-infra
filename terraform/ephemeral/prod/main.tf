@@ -50,6 +50,9 @@ locals {
   }
 
   sgtm_endpoint_url = "https://${local.domain.gtm}"
+
+  # LAX Account is not an app in this stack; its public origin is used in alert email links.
+  account_public_origin = "https://account.lax.bid"
 }
 
 resource "random_password" "better_auth_secret" {
@@ -239,6 +242,7 @@ locals {
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = local.account_public_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
         { key = "STORAGE_DRIVER", value = "s3", type = "GENERAL", scope = "RUN_TIME" },
@@ -422,6 +426,8 @@ locals {
         { key = "ZOHO_CAMPAIGNS_API_KEY", value = var.zoho_campaigns_api_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CAMPAIGNS_LIST_KEY", value = var.zoho_campaigns_list_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "ZOHO_CRM_SYNC_MODE", value = "off", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ZOHO_CRM_LEAD_STATUS_NEW", value = var.zoho_crm_lead_status_new, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = local.account_public_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "brevo", type = "GENERAL", scope = "RUN_TIME" },
         { key = "BREVO_API_KEY", value = var.brevo_api_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "BREVO_LIST_ID", value = var.brevo_list_id, type = "GENERAL", scope = "RUN_TIME" },
