@@ -155,7 +155,13 @@ locals {
   # Auto-generate a stable cron secret if one is not supplied via TF_VAR_cron_internal_secret.
   effective_cron_internal_secret = var.cron_internal_secret != "" ? var.cron_internal_secret : random_password.cron_internal_secret.result
 
-  rolling_image_tag       = var.app_image_tag != "" ? var.app_image_tag : local.environment
+  rolling_image_tag = var.app_image_tag != "" ? var.app_image_tag : local.environment
+  # Monorepo components: a per-component pin wins, otherwise they share app_image_tag.
+  web_image_tag           = var.web_image_tag != "" ? var.web_image_tag : var.app_image_tag
+  api_image_tag           = var.api_image_tag != "" ? var.api_image_tag : var.app_image_tag
+  ws_image_tag            = var.ws_image_tag != "" ? var.ws_image_tag : var.app_image_tag
+  worker_image_tag        = var.worker_image_tag != "" ? var.worker_image_tag : var.app_image_tag
+  migrate_image_tag       = var.migrate_image_tag != "" ? var.migrate_image_tag : var.app_image_tag
   shop_identity_image_tag = var.shop_identity_image_tag != "" ? var.shop_identity_image_tag : local.rolling_image_tag
   shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
   shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
@@ -281,6 +287,7 @@ locals {
   components = [
     {
       name            = "web"
+      image_tag       = local.web_image_tag
       kind            = "service"
       source_dir      = "/"
       dockerfile_path = "apps/web/Dockerfile"
@@ -318,6 +325,7 @@ locals {
     },
     {
       name              = "api"
+      image_tag         = local.api_image_tag
       kind              = "service"
       source_dir        = "/"
       dockerfile_path   = "apps/api/Dockerfile"
@@ -704,6 +712,7 @@ locals {
     },
     {
       name              = "ws"
+      image_tag         = local.ws_image_tag
       kind              = "service"
       source_dir        = "/"
       dockerfile_path   = "apps/ws/Dockerfile"
@@ -729,6 +738,7 @@ locals {
     },
     {
       name            = "worker"
+      image_tag       = local.worker_image_tag
       kind            = "worker"
       source_dir      = "/"
       dockerfile_path = "apps/worker/Dockerfile"
@@ -792,6 +802,7 @@ locals {
     },
     {
       name            = "migrate"
+      image_tag       = local.migrate_image_tag
       kind            = "job"
       source_dir      = "/"
       dockerfile_path = "docker/migrate.Dockerfile"

@@ -79,6 +79,61 @@ variable "app_image_tag" {
   }
 }
 
+variable "web_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for the web component. Empty inherits app_image_tag."
+
+  validation {
+    condition     = var.web_image_tag == "" || can(regex("^[0-9a-f]{40}$", var.web_image_tag))
+    error_message = "web_image_tag must be empty or a 40-character lowercase git SHA."
+  }
+}
+
+variable "api_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for the api component. Empty inherits app_image_tag."
+
+  validation {
+    condition     = var.api_image_tag == "" || can(regex("^[0-9a-f]{40}$", var.api_image_tag))
+    error_message = "api_image_tag must be empty or a 40-character lowercase git SHA."
+  }
+}
+
+variable "ws_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for the ws component. Empty inherits app_image_tag."
+
+  validation {
+    condition     = var.ws_image_tag == "" || can(regex("^[0-9a-f]{40}$", var.ws_image_tag))
+    error_message = "ws_image_tag must be empty or a 40-character lowercase git SHA."
+  }
+}
+
+variable "worker_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for the worker component. Empty inherits app_image_tag."
+
+  validation {
+    condition     = var.worker_image_tag == "" || can(regex("^[0-9a-f]{40}$", var.worker_image_tag))
+    error_message = "worker_image_tag must be empty or a 40-character lowercase git SHA."
+  }
+}
+
+variable "migrate_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for the migrate component. Empty inherits app_image_tag."
+
+  validation {
+    condition     = var.migrate_image_tag == "" || can(regex("^[0-9a-f]{40}$", var.migrate_image_tag))
+    error_message = "migrate_image_tag must be empty or a 40-character lowercase git SHA."
+  }
+}
+
 variable "shop_identity_image_tag" {
   type        = string
   default     = ""
