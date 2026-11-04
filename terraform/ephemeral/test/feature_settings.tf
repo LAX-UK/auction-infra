@@ -70,13 +70,13 @@ resource "digitalocean_spaces_bucket" "subject_exports" {
   }
 }
 
-# The worker writes and deletes.
+# The worker writes and deletes (readwrite covers delete).
 resource "digitalocean_spaces_key" "subject_export_write" {
   name = "lax-test-subject-export-write"
 
   grant {
     bucket     = digitalocean_spaces_bucket.subject_exports.name
-    permission = "readwritedelete"
+    permission = "readwrite"
   }
 }
 
