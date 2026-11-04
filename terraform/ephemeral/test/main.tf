@@ -404,6 +404,7 @@ locals {
         trimspace(var.zoho_artwork_webhook_secret) != "" ? [
           { key = "ZOHO_ARTWORK_WEBHOOK_SECRET", value = var.zoho_artwork_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
         ] : [],
+        local.feature_env.api,
       )
     },
     {
@@ -454,7 +455,7 @@ locals {
         { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TURNSTILE_SECRET_KEY", value = var.turnstile_secret_key, type = "SECRET", scope = "RUN_TIME" }
-      ])
+      ], local.feature_env.auth)
     },
     {
       name                               = "shop-identity"
@@ -584,7 +585,7 @@ locals {
         { key = "SHOP_VAT_STANDARD_RATE_BP", value = "2000", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_CANCELLATION_DAYS_AFTER_POSSESSION", value = "0", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_PERSONALISED_GOODS_CANCELLATION_EXEMPT", value = "false", type = "GENERAL", scope = "RUN_TIME" },
-      ], local.sentry_env_for["shop-api"])
+      ], local.feature_env.shop_api, local.sentry_env_for["shop-api"])
     },
     {
       name                               = "shop-admin"
@@ -805,7 +806,9 @@ locals {
           { key = "ATG_PLATFORM_CODE", value = var.atg_platform_code, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ATG_INCREMENT_SET_ID", value = var.atg_increment_set_id, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ATG_DEFAULT_CATEGORY", value = var.atg_default_category, type = "GENERAL", scope = "RUN_TIME" },
-      ])
+        ],
+        local.feature_env.worker,
+      )
     },
     {
       name            = "migrate"
