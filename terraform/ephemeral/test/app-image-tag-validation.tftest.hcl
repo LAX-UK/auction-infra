@@ -21,10 +21,10 @@ run "app_image_tag_validation_present" {
 run "per_component_image_tags_validated_and_wired" {
   assert {
     condition = alltrue([
-      for name in ["web", "api", "ws", "worker", "migrate"] :
+      for name in ["web", "api", "ws", "worker", "migrate", "auth"] :
       can(regex("variable \"${name}_image_tag\"", file("${path.module}/variables.tf"))) &&
       can(regex("image_tag\\s+= local\\.${name}_image_tag", file("${path.module}/main.tf")))
     ])
-    error_message = "web/api/ws/worker/migrate must each declare a validated *_image_tag variable and pass it to the component"
+    error_message = "web/api/ws/worker/migrate/auth must each declare a validated *_image_tag variable and pass it to the component"
   }
 }

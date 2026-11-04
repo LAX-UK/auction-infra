@@ -162,6 +162,7 @@ locals {
   ws_image_tag            = var.ws_image_tag != "" ? var.ws_image_tag : var.app_image_tag
   worker_image_tag        = var.worker_image_tag != "" ? var.worker_image_tag : var.app_image_tag
   migrate_image_tag       = var.migrate_image_tag != "" ? var.migrate_image_tag : var.app_image_tag
+  auth_image_tag          = var.auth_image_tag != "" ? var.auth_image_tag : var.app_image_tag
   shop_identity_image_tag = var.shop_identity_image_tag != "" ? var.shop_identity_image_tag : local.rolling_image_tag
   shop_image_tag          = var.shop_image_tag != "" ? var.shop_image_tag : local.rolling_image_tag
   shop_api_image_tag      = var.shop_api_image_tag != "" ? var.shop_api_image_tag : local.rolling_image_tag
@@ -405,6 +406,7 @@ locals {
     },
     {
       name                               = "auth"
+      image_tag                          = local.auth_image_tag
       kind                               = "service"
       source_dir                         = "/"
       dockerfile_path                    = "apps/auth/Dockerfile"
