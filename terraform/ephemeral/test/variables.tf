@@ -332,6 +332,26 @@ variable "zoho_crm_lead_status_new" {
   }
 }
 
+variable "alerts_send_mode" {
+  type        = string
+  default     = "off"
+  description = "Alert emails on the test worker and shop-api: off sends nothing, dry_run records what would be sent, on sends."
+  validation {
+    condition     = contains(["off", "dry_run", "on"], var.alerts_send_mode)
+    error_message = "alerts_send_mode must be off, dry_run, or on."
+  }
+}
+
+variable "email_from_by_product" {
+  type        = string
+  default     = ""
+  description = "Per-product From headers for the test worker as JSON, e.g. {\"shop\":\"LAX Shop <no-reply@mail.test.lax.bid>\"}. Empty uses the verified test sender under each product's display name."
+  validation {
+    condition     = trimspace(var.email_from_by_product) == "" || can(jsondecode(var.email_from_by_product))
+    error_message = "email_from_by_product must be empty or a JSON object."
+  }
+}
+
 # --- Email pipeline (Postmark transactional + Zoho Campaigns newsletter push) ---
 # Test sends through the isolated Postmark test server / mail.test.lax.bid domain.
 variable "email_provider" {
