@@ -225,10 +225,10 @@ resource "random_password" "worker_app" {
 }
 
 module "postgres" {
-  source        = "../../modules/postgres-cluster"
-  name          = "lax-${local.environment}-postgres"
-  environment   = local.environment
-  region        = local.region
+  source      = "../../modules/postgres-cluster"
+  name        = "lax-${local.environment}-postgres"
+  environment = local.environment
+  region      = local.region
   # 2 GB allows ~47 connections; 1 GB (25, 22 usable) was exhausted by the test apps during deploys.
   size          = "db-s-1vcpu-2gb"
   node_count    = 1
