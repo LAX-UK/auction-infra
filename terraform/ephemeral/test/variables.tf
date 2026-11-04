@@ -134,6 +134,17 @@ variable "migrate_image_tag" {
   }
 }
 
+variable "auth_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR tag for the auth component. Empty inherits app_image_tag."
+
+  validation {
+    condition     = var.auth_image_tag == "" || can(regex("^[0-9a-f]{40}$", var.auth_image_tag))
+    error_message = "auth_image_tag must be empty or a 40-character lowercase git SHA."
+  }
+}
+
 variable "shop_identity_image_tag" {
   type        = string
   default     = ""
