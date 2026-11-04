@@ -873,3 +873,17 @@ variable "atg_white_label_base_url" {
   default     = ""
   description = "Public White Label origin linked from the admin ATG tab. Empty hides the link."
 }
+
+variable "terraform_spaces_access_key_id" {
+  description = "Spaces key Terraform uses to manage test buckets (full access; never given to an app)"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "terraform_spaces_secret_access_key" {
+  description = "Secret for terraform_spaces_access_key_id"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
