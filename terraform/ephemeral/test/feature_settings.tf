@@ -16,6 +16,14 @@ resource "random_password" "shop_alert_link_secret" {
   special = false
 }
 
+# --- Visitor address from the web server -----------------------------------------------------
+# The Bid web server tells the Bid API the visitor's address (rate limits, audit records) with this
+# shared token; without it the API keys on the web server's own address.
+resource "random_password" "ssr_client_ip_token" {
+  length  = 48
+  special = false
+}
+
 # --- Machine clients (client id differs per purpose; the secret is at least 32 characters) -----
 # Staff-assisted email change: auth checks it, the Bid API presents it.
 resource "random_password" "staff_email_change_secret" {
@@ -116,7 +124,11 @@ locals {
 
   # Environment added to each component.
   feature_env = {
+    web = [
+      { key = "API_SSR_CLIENT_IP_TOKEN", value = random_password.ssr_client_ip_token.result, type = "SECRET", scope = "RUN_TIME" },
+    ]
     api = [
+      { key = "API_SSR_CLIENT_IP_TOKEN", value = random_password.ssr_client_ip_token.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "ALERT_LINK_SECRET", value = random_password.alert_link_secret.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "IDENTITY_STAFF_EMAIL_CHANGE_CLIENT_ID", value = local.staff_email_change_client_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "IDENTITY_STAFF_EMAIL_CHANGE_CLIENT_SECRET", value = random_password.staff_email_change_secret.result, type = "SECRET", scope = "RUN_TIME" },
