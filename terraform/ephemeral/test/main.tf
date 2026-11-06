@@ -183,6 +183,14 @@ locals {
     { key = "APPLE_CLIENT_SECRET", value = var.apple_client_secret, type = "SECRET", scope = "RUN_TIME" }
   ]
 
+  # Source-of-funds policy shared by api and worker. Both read the same SOF_* keys
+  # (apps/api/src/env.ts, apps/worker/src/env.ts); one list keeps them from drifting apart.
+  sof_common_env = [
+    { key = "SOF_THRESHOLD_AMOUNT", value = var.sof_threshold_amount, type = "GENERAL", scope = "RUN_TIME" },
+    { key = "SOF_THRESHOLD_CURRENCY", value = var.sof_threshold_currency, type = "GENERAL", scope = "RUN_TIME" },
+    { key = "SOF_APPROVAL_VALIDITY_DAYS", value = var.sof_approval_validity_days, type = "GENERAL", scope = "RUN_TIME" },
+  ]
+
   # Email env shared by api / auth / worker. POSTMARK_SERVER_TOKEN is enforced by the app-side
   # superRefine when EMAIL_PROVIDER=postmark; with provider=console it can be empty.
   email_common_env = [
@@ -337,7 +345,7 @@ locals {
       health_check_path = "/health/live"
       domain            = local.domain.api
       primary_domain    = false
-      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.sentry_env_for["api"], [
+      env = concat(local.common_secret_env, local.email_common_env, local.sof_common_env, local.phone_verification_common_env, local.sentry_env_for["api"], [
         { key = "DATABASE_URL", value = local.database_url_api, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_API", value = local.database_url_api, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
@@ -390,7 +398,6 @@ locals {
         { key = "XERO_WEBHOOK_KEY", value = var.xero_webhook_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "XERO_DEFAULT_REVENUE_ACCOUNT_CODE", value = var.xero_default_revenue_account_code, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_DEFAULT_TAX_TYPE", value = var.xero_default_tax_type, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "XERO_INVOICE_DUE_DAYS", value = var.xero_invoice_due_days, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_INVOICE_BLOCKING", value = var.xero_invoice_blocking, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_POST_CONNECT_WEB_REDIRECT", value = var.xero_post_connect_web_redirect, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_USE_LEGAL_ENTITY_CONTACT", value = var.xero_use_legal_entity_contact, type = "GENERAL", scope = "RUN_TIME" },
@@ -752,6 +759,7 @@ locals {
       instance_count  = 1
       env = concat(
         local.email_common_env,
+        local.sof_common_env,
         local.sentry_env_for["worker"],
         local.zoho_crm_oauth_configured ? [
           { key = "ZOHO_CRM_EXPECTED_ORG_TYPE", value = "sandbox", type = "GENERAL", scope = "RUN_TIME" },

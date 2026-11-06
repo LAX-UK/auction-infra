@@ -663,6 +663,22 @@ variable "kyc_threshold_currency" {
   description = "ISO 4217 currency code for KYC threshold."
 }
 
+variable "sof_threshold_amount" {
+  type        = string
+  default     = "9000"
+  description = "Source-of-funds threshold in major GBP units. Shared by api and worker; matches the app default."
+}
+variable "sof_threshold_currency" {
+  type        = string
+  default     = "GBP"
+  description = "ISO 4217 currency code for the source-of-funds threshold (the rule is a fixed GBP figure)."
+}
+variable "sof_approval_validity_days" {
+  type        = string
+  default     = "365"
+  description = "Days an approved source-of-funds case stays valid. Shared by api and worker."
+}
+
 # --- Web Push (apps/api only; generate: npx web-push generate-vapid-keys) ---
 variable "vapid_public_key" {
   type        = string
@@ -739,10 +755,6 @@ variable "xero_default_revenue_account_code" {
 variable "xero_default_tax_type" {
   type    = string
   default = "NONE"
-}
-variable "xero_invoice_due_days" {
-  type    = string
-  default = "14"
 }
 variable "xero_invoice_blocking" {
   type        = string
