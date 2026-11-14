@@ -249,6 +249,18 @@ variable "zoho_refresh_token" {
   default   = ""
   sensitive = true
 }
+variable "zoho_books_org_config" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "ZOHO_BOOKS_ORG_CONFIG JSON (api, worker). Empty: accounting does not run. Invalid JSON stops the worker at start-up, so validate it first (pnpm books:validate-org-config in the monorepo)."
+}
+variable "zoho_books_notice_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "ZOHO_BOOKS_NOTICE_SECRET (api): the Zoho Books workflow webhook signing secret. Empty: the notice route refuses every notice."
+}
 variable "zoho_crm_sync_mode" {
   type        = string
   default     = "dry_run"
