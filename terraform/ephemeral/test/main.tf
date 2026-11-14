@@ -411,6 +411,12 @@ locals {
         trimspace(var.zoho_artwork_webhook_secret) != "" ? [
           { key = "ZOHO_ARTWORK_WEBHOOK_SECRET", value = var.zoho_artwork_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
         ] : [],
+        trimspace(var.zoho_books_org_config) != "" ? [
+          { key = "ZOHO_BOOKS_ORG_CONFIG", value = var.zoho_books_org_config, type = "SECRET", scope = "RUN_TIME" },
+        ] : [],
+        trimspace(var.zoho_books_notice_secret) != "" ? [
+          { key = "ZOHO_BOOKS_NOTICE_SECRET", value = var.zoho_books_notice_secret, type = "SECRET", scope = "RUN_TIME" },
+        ] : [],
         local.feature_env.api,
       )
     },
@@ -763,6 +769,9 @@ locals {
         local.sentry_env_for["worker"],
         local.zoho_crm_oauth_configured ? [
           { key = "ZOHO_CRM_EXPECTED_ORG_TYPE", value = "sandbox", type = "GENERAL", scope = "RUN_TIME" },
+        ] : [],
+        trimspace(var.zoho_books_org_config) != "" ? [
+          { key = "ZOHO_BOOKS_ORG_CONFIG", value = var.zoho_books_org_config, type = "SECRET", scope = "RUN_TIME" },
         ] : [],
         [
           { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
