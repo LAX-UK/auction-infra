@@ -41,6 +41,19 @@ locals {
     shop          = "SENTRY_DSN_SHOP"
     shop-api      = "SENTRY_DSN_SHOP_API"
     shop-identity = "SENTRY_DSN_SHOP_IDENTITY"
+    account       = "SENTRY_DSN_ACCOUNT"
+    shop-admin    = "SENTRY_DSN_ADMIN"
+  }
+
+  # Account and LAX Admin have no project in sentry/test yet: their DSN comes from the variables
+  # (fed from the GitHub secrets of the same name). A project in remote state wins once it exists.
+  sentry_fallback_dsns = {
+    account    = nonsensitive(var.sentry_dsn_account)
+    shop-admin = nonsensitive(var.sentry_dsn_admin)
+  }
+  sentry_fallback_app_config = {
+    account    = { traces_sample_rate = 0.05, profiles_sample_rate = 0 }
+    shop-admin = { traces_sample_rate = 0.05, profiles_sample_rate = 0 }
   }
 
   sentry_next_public_dsn_keys = {
@@ -60,12 +73,22 @@ locals {
     { key = "SENTRY_AUTH_TOKEN", value = var.sentry_auth_token, type = "SECRET", scope = "RUN_AND_BUILD_TIME" },
   ] : []
 
+  # The fallback apps join only when they have a DSN, so an empty variable adds nothing.
+  sentry_effective_dsns = merge(
+    { for app, dsn in local.sentry_fallback_dsns : app => dsn if trimspace(dsn) != "" },
+    local.sentry_dsns,
+  )
+  sentry_effective_app_config = merge(
+    { for app, cfg in local.sentry_fallback_app_config : app => cfg if trimspace(local.sentry_fallback_dsns[app]) != "" },
+    local.sentry_app_config,
+  )
+
   _sentry_env_configured = {
-    for app, cfg in local.sentry_app_config : app => concat(
+    for app, cfg in local.sentry_effective_app_config : app => concat(
       local.sentry_common_env,
       local.sentry_build_env,
-      lookup(local.sentry_dsn_env_keys, app, null) != null && lookup(local.sentry_dsns, app, "") != "" ? [
-        { key = local.sentry_dsn_env_keys[app], value = local.sentry_dsns[app], type = "SECRET", scope = "RUN_TIME" },
+      lookup(local.sentry_dsn_env_keys, app, null) != null && lookup(local.sentry_effective_dsns, app, "") != "" ? [
+        { key = local.sentry_dsn_env_keys[app], value = local.sentry_effective_dsns[app], type = "SECRET", scope = "RUN_TIME" },
       ] : [],
       lookup(local.sentry_next_public_dsn_keys, app, null) != null && lookup(local.sentry_dsns, app, "") != "" ? [
         { key = local.sentry_next_public_dsn_keys[app], value = local.sentry_dsns[app], type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -82,7 +105,7 @@ locals {
   }
 
   sentry_env_for = {
-    for app in ["web", "api", "auth", "ws", "worker", "art", "shop", "shop-api", "shop-identity"] : app =>
+    for app in ["web", "api", "auth", "ws", "worker", "art", "shop", "shop-api", "shop-identity", "account", "shop-admin"] : app =>
     lookup(local._sentry_env_configured, app, [])
   }
 }

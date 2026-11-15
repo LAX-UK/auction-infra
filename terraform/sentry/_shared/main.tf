@@ -126,6 +126,27 @@ locals {
       max_runtime    = 30
       timezone       = "UTC"
     }
+    # Daily repeats counted from worker start (BullMQ `every`), so the hour drifts; the wide
+    # margin keeps a restart from reading as a missed check-in.
+    purge-failed-job-payloads = {
+      schedule       = "0 2 * * *"
+      checkin_margin = 720
+      max_runtime    = 30
+      timezone       = "UTC"
+    }
+    purge-email-snapshots = {
+      schedule       = "0 2 * * *"
+      checkin_margin = 720
+      max_runtime    = 30
+      timezone       = "UTC"
+    }
+    # Zoho listing sale-start pass, every 15 minutes (SALE_START_PASS_INTERVAL_MS).
+    zoho-listing-sale-start = {
+      schedule       = "*/15 * * * *"
+      checkin_margin = 5
+      max_runtime    = 10
+      timezone       = "UTC"
+    }
   }
 
   inbound_filters = toset([

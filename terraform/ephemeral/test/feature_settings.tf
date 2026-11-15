@@ -110,8 +110,10 @@ locals {
   inventory_move_client_id     = "inventory-move"
 
   # Neither Postmark sender domain for lax.art or LAX Shop is verified on test. Both products send
-  # from the verified test domain under their own display name. The Bid sender is EMAIL_FROM.
+  # from the verified test domain under their own display name. Bid (London Auction Xchange LTD)
+  # sends as "London Auction Xchange", the same name as EMAIL_FROM.
   default_email_from_by_product = {
+    bid  = "London Auction Xchange <no-reply@mail.test.lax.bid>"
     shop = "LAX Shop <no-reply@mail.test.lax.bid>"
     art  = "lax.art <no-reply@mail.test.lax.bid>"
   }
@@ -171,6 +173,11 @@ locals {
       { key = "EMAIL_FROM_BY_PRODUCT", value = local.email_from_by_product, type = "GENERAL", scope = "RUN_TIME" },
       { key = "IDENTITY_INTERNAL_BASE_URL", value = local.identity_internal_url, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SHOP_API_INTERNAL_BASE_URL", value = local.shop_api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
+      # Zoho listing sync and QC-ready read lax.art through shop-api's inventory machine routes,
+      # with the same pair shop-api and the Bid API already hold.
+      { key = "SHOP_API_INVENTORY_BASE_URL", value = local.shop_api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "INVENTORY_MACHINE_CLIENT_ID", value = local.inventory_move_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "INVENTORY_MACHINE_CLIENT_SECRET", value = random_password.inventory_move_secret.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_MACHINE_CLIENT_ID", value = local.subject_export_worker_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_MACHINE_CLIENT_SECRET", value = random_password.subject_export_worker_secret.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_ID", value = local.subject_export_reader_id, type = "GENERAL", scope = "RUN_TIME" },
