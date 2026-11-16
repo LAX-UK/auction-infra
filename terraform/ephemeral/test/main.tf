@@ -307,7 +307,7 @@ locals {
       # to DOCR, so it inherits var.app_deploy_source like the other components.
       # The NEXT_PUBLIC_* env entries below now act as RUN_TIME values.
       http_port         = 3000
-      instance_size     = "basic-xxs"
+      instance_size     = "basic-xs"
       instance_count    = 1
       health_check_path = "/api/health"
       domain            = local.domain.web
