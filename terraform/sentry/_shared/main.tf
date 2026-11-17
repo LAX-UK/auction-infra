@@ -126,6 +126,12 @@ locals {
       max_runtime    = 30
       timezone       = "UTC"
     }
+    purge-failed-job-payloads = {
+      schedule       = "0 2 * * *"
+      checkin_margin = 10
+      max_runtime    = 30
+      timezone       = "UTC"
+    }
   }
 
   inbound_filters = toset([
