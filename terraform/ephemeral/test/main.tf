@@ -314,7 +314,7 @@ locals {
       # to DOCR, so it inherits var.app_deploy_source like the other components.
       # The NEXT_PUBLIC_* env entries below now act as RUN_TIME values.
       http_port         = 3000
-      instance_size     = "basic-xxs"
+      instance_size     = "basic-xs"
       instance_count    = 1
       health_check_path = "/api/health"
       domain            = local.domain.web
@@ -403,6 +403,7 @@ locals {
         { key = "COLLECTION_BOOKING_EMAIL", value = var.collection_booking_email, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_CLIENT_ID", value = var.xero_client_id, type = "SECRET", scope = "RUN_TIME" },
         { key = "XERO_CLIENT_SECRET", value = var.xero_client_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "XERO_TOKEN_DEK_KEY", value = var.xero_token_dek_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "XERO_REDIRECT_URI", value = var.xero_redirect_uri, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_WEBHOOK_KEY", value = var.xero_webhook_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "XERO_DEFAULT_REVENUE_ACCOUNT_CODE", value = var.xero_default_revenue_account_code, type = "GENERAL", scope = "RUN_TIME" },
@@ -873,6 +874,7 @@ locals {
         { key = "WORKER_APP_DB_PASSWORD", value = random_password.worker_app.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ONLINE_INDEX_STEP", value = "1", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = random_password.oidc_bid_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_SHOP_WEB", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" },

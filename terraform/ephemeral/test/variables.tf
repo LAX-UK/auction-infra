@@ -745,6 +745,16 @@ variable "xero_client_id" {
   default   = ""
   sensitive = true
 }
+variable "xero_token_dek_key" {
+  description = "Key that seals Xero OAuth tokens at rest (64 hex chars, openssl rand -hex 32). The api refuses to start without it when xero_client_id is set. Never rotate in place: see docs/security/secrets-management.md in the monorepo."
+  type        = string
+  default     = ""
+  sensitive   = true
+  validation {
+    condition     = var.xero_token_dek_key == "" || can(regex("^[0-9a-fA-F]{64}$", var.xero_token_dek_key))
+    error_message = "xero_token_dek_key must be empty or 64 hex characters."
+  }
+}
 variable "xero_client_secret" {
   type      = string
   default   = ""

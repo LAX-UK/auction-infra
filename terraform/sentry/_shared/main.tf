@@ -126,14 +126,14 @@ locals {
       max_runtime    = 30
       timezone       = "UTC"
     }
-    # Daily repeats counted from worker start (BullMQ `every`), so the hour drifts; the wide
-    # margin keeps a restart from reading as a missed check-in.
     purge-failed-job-payloads = {
       schedule       = "0 2 * * *"
-      checkin_margin = 720
+      checkin_margin = 10
       max_runtime    = 30
       timezone       = "UTC"
     }
+    # Daily repeat counted from worker start (BullMQ `every`), so the hour drifts; the wide
+    # margin keeps a restart from reading as a missed check-in.
     purge-email-snapshots = {
       schedule       = "0 2 * * *"
       checkin_margin = 720
