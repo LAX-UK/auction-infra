@@ -287,6 +287,13 @@ locals {
   zoho_artwork_sync_mode      = local.zoho_crm_oauth_configured ? var.zoho_artwork_sync_mode : "off"
   zoho_artwork_writeback_mode = local.zoho_crm_oauth_configured ? var.zoho_artwork_writeback_mode : "off"
 
+  # LAX listing sync and QC-ready need the same OAuth trio; without it they stay off so the worker
+  # boots (apps/worker/src/env.ts requires the trio whenever either mode is not off).
+  zoho_artwork_listing_mode = local.zoho_crm_oauth_configured ? var.zoho_artwork_listing_mode : "off"
+  zoho_qc_ready_mode        = local.zoho_crm_oauth_configured ? var.zoho_qc_ready_mode : "off"
+  # QC-ready reads Zoho notices, so the worker must process inbound webhook events for it too.
+  worker_webhook_events_process = local.zoho_artwork_sync_mode != "off" || local.zoho_qc_ready_mode != "off"
+
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_shop   = "postgresql://shop_app:${urlencode(random_password.shop_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
@@ -392,6 +399,8 @@ locals {
         { key = "INVITE_EMAIL_FROM", value = var.invite_email_from, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OPS_SUPPORT_EMAIL", value = var.ops_support_email, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OPS_ONCALL_EMAIL", value = var.ops_oncall_email, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "BID_ENQUIRY_NOTIFICATION_EMAIL", value = var.bid_enquiry_notification_email, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "COLLECTION_BOOKING_EMAIL", value = var.collection_booking_email, type = "GENERAL", scope = "RUN_TIME" },
         { key = "XERO_CLIENT_ID", value = var.xero_client_id, type = "SECRET", scope = "RUN_TIME" },
         { key = "XERO_CLIENT_SECRET", value = var.xero_client_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "XERO_TOKEN_DEK_KEY", value = var.xero_token_dek_key, type = "SECRET", scope = "RUN_TIME" },
@@ -417,6 +426,9 @@ locals {
         ] : [],
         trimspace(var.zoho_books_notice_secret) != "" ? [
           { key = "ZOHO_BOOKS_NOTICE_SECRET", value = var.zoho_books_notice_secret, type = "SECRET", scope = "RUN_TIME" },
+        ] : [],
+        trimspace(var.zoho_qc_webhook_secret) != "" ? [
+          { key = "ZOHO_QC_WEBHOOK_SECRET", value = var.zoho_qc_webhook_secret, type = "SECRET", scope = "RUN_TIME" },
         ] : [],
         local.feature_env.api,
       )
@@ -594,6 +606,7 @@ locals {
         { key = "S3_SECRET_ACCESS_KEY", value = local.effective_spaces_secret_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_MEDIA_PUBLIC_BASE_URL", value = local.media_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_OPS_ALERT_EMAIL", value = var.shop_ops_alert_email, type = "SECRET", scope = "RUN_TIME" },
+        { key = "SHOP_ENQUIRY_NOTIFICATION_EMAIL", value = var.shop_enquiry_notification_email, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_OPS_FINANCE_CLI_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
         # TEST placeholders — not production policy values.
         { key = "SHOP_VAT_STANDARD_RATE_BP", value = "2000", type = "GENERAL", scope = "RUN_TIME" },
@@ -617,7 +630,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.shop_admin
       primary_domain                     = true
-      env = [
+      env = concat([
         # The staff product switcher asks Bid which tools the signed-in person may open.
         { key = "BID_API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
@@ -631,7 +644,8 @@ locals {
         { key = "SHOP_ADMIN_SESSION_ENCRYPTION_KEY", value = random_id.shop_admin_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
-      ]
+        { key = "LAX_ADMIN_CRM_RECORD_URL_TEMPLATE", value = var.lax_admin_crm_record_url_template, type = "GENERAL", scope = "RUN_TIME" },
+      ], local.sentry_env_for["shop-admin"])
     },
     {
       name                               = "account"
@@ -649,7 +663,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.account
       primary_domain                     = true
-      env = [
+      env = concat([
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
@@ -664,7 +678,7 @@ locals {
         { key = "LAX_SHOP_API_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = random_id.account_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
-      ]
+      ], local.sentry_env_for["account"])
     },
     {
       name                               = "shop"
@@ -809,7 +823,19 @@ locals {
           { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_ARTWORK_SYNC_MODE", value = local.zoho_artwork_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_ARTWORK_WRITEBACK_MODE", value = local.zoho_artwork_writeback_mode, type = "GENERAL", scope = "RUN_TIME" },
-          { key = "WEBHOOK_EVENTS_PROCESS", value = local.zoho_artwork_sync_mode != "off" ? "true" : "false", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "WEBHOOK_EVENTS_PROCESS", value = local.worker_webhook_events_process ? "true" : "false", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_ARTWORK_LISTING_MODE", value = local.zoho_artwork_listing_mode, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_QC_READY_MODE", value = local.zoho_qc_ready_mode, type = "GENERAL", scope = "RUN_TIME" },
+          # The Zoho Product links back to lax.art and LAX Admin (CO-3F3, ZO-LL-ENV).
+          { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "LAX_ADMIN_PUBLIC_URL", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
+          # Test-mode Stripe and Veriff keys: the same variables the api uses (TJ-1).
+          { key = "STRIPE_SECRET_KEY", value = var.stripe_secret_key, type = "SECRET", scope = "RUN_TIME" },
+          { key = "VERIFF_API_KEY", value = var.veriff_api_key, type = "SECRET", scope = "RUN_TIME" },
+          { key = "VERIFF_SHARED_SECRET", value = var.veriff_shared_secret, type = "SECRET", scope = "RUN_TIME" },
+          # Collection calendar invites are sent by LAX Bid (TJ-5, TJ-8).
+          { key = "COLLECTION_ORGANIZER_EMAIL", value = var.collection_organizer_email, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "COLLECTION_ORGANIZER_NAME", value = var.collection_organizer_name, type = "GENERAL", scope = "RUN_TIME" },
           { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "none", type = "GENERAL", scope = "RUN_TIME" },
           { key = "CRON_INTERNAL_SECRET", value = local.effective_cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
           { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },

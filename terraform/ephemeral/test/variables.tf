@@ -377,8 +377,8 @@ variable "email_provider" {
 }
 variable "email_from" {
   type        = string
-  default     = "LAX.BID by London Art Xchange Test <no-reply@mail.test.lax.bid>"
-  description = "Default From header for transactional/notification mail."
+  default     = "London Auction Xchange <no-reply@mail.test.lax.bid>"
+  description = "Default From header for transactional/notification mail. This is the LAX Bid sender: its display name is the Bid entity, London Auction Xchange (LTD). Shop and lax.art send as London Art Exchange Ltd products via email_from_by_product."
 }
 variable "email_reply_to" {
   type        = string
@@ -920,4 +920,85 @@ variable "terraform_spaces_secret_access_key" {
   type        = string
   sensitive   = true
   default     = ""
+}
+
+# --- Staff inboxes (TJ-5) ----------------------------------------------------------------------
+# Empty leaves the app default (or no alert email). Set real test inboxes with TF_VAR_* only.
+variable "bid_enquiry_notification_email" {
+  type        = string
+  default     = ""
+  description = "BID_ENQUIRY_NOTIFICATION_EMAIL on the test api: staff inbox told of new contact-form enquiries. Empty sends no alert (the work inbox still lists them)."
+}
+variable "shop_enquiry_notification_email" {
+  type        = string
+  default     = ""
+  description = "SHOP_ENQUIRY_NOTIFICATION_EMAIL on test shop-api: staff inbox told of new Shop enquiries. Empty sends no alert."
+}
+variable "collection_booking_email" {
+  type        = string
+  default     = ""
+  description = "COLLECTION_BOOKING_EMAIL on the test api: where buyers email to book a collection. Empty uses the site contact address."
+}
+variable "collection_organizer_email" {
+  type        = string
+  default     = ""
+  description = "COLLECTION_ORGANIZER_EMAIL on the test worker: organizer of collection calendar invites. Empty uses the app default (collections@lax.bid)."
+}
+variable "collection_organizer_name" {
+  type        = string
+  default     = "London Auction Xchange"
+  description = "COLLECTION_ORGANIZER_NAME on the test worker: display name on collection calendar invites (the Bid entity)."
+}
+
+# --- Zoho LAX listing sync and QC-ready (ZO-LL-ENV, ZC-3) --------------------------------------
+variable "zoho_artwork_listing_mode" {
+  type        = string
+  default     = "dry_run"
+  description = "ZOHO_ARTWORK_LISTING_MODE on the test worker. Forced to off while the Zoho OAuth trio is unset (the worker requires it when not off)."
+  validation {
+    condition     = contains(["off", "dry_run", "live"], var.zoho_artwork_listing_mode)
+    error_message = "zoho_artwork_listing_mode must be off, dry_run, or live."
+  }
+}
+variable "zoho_qc_ready_mode" {
+  type        = string
+  default     = "off"
+  description = "ZOHO_QC_READY_MODE on the test worker. Default off; dry_run logs only. Forced to off while the Zoho OAuth trio is unset."
+  validation {
+    condition     = contains(["off", "dry_run", "live"], var.zoho_qc_ready_mode)
+    error_message = "zoho_qc_ready_mode must be off, dry_run, or live."
+  }
+}
+variable "zoho_qc_webhook_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "ZOHO_QC_WEBHOOK_SECRET on the test api (at least 32 characters). Empty leaves it unset. Supply via TF_VAR_zoho_qc_webhook_secret."
+  validation {
+    condition     = trimspace(var.zoho_qc_webhook_secret) == "" || length(var.zoho_qc_webhook_secret) >= 32
+    error_message = "zoho_qc_webhook_secret must be empty or at least 32 characters."
+  }
+}
+
+# --- LAX Admin (shop-admin) -------------------------------------------------------------------
+variable "lax_admin_crm_record_url_template" {
+  type        = string
+  default     = ""
+  description = "LAX_ADMIN_CRM_RECORD_URL_TEMPLATE on test shop-admin, with {module} and {recordId}, e.g. https://crm.zoho.eu/crm/<org>/tab/{module}/{recordId}. Empty hides \"Open in CRM\"."
+}
+
+# --- Sentry DSNs for Account and LAX Admin ------------------------------------------------------
+# These apps have no project in the sentry/test layer yet; the DSN comes from the GitHub secrets
+# SENTRY_DSN_ACCOUNT / SENTRY_DSN_ADMIN (the same ones the image build bakes in) as TF_VAR_*.
+variable "sentry_dsn_account" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "SENTRY_DSN_ACCOUNT runtime DSN for the test account app. Used when the sentry/test state has no account project."
+}
+variable "sentry_dsn_admin" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "SENTRY_DSN_ADMIN runtime DSN for the test shop-admin (LAX Admin) app. Used when the sentry/test state has no shop-admin project."
 }
