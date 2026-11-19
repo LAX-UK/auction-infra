@@ -287,6 +287,10 @@ locals {
   zoho_artwork_sync_mode      = local.zoho_crm_oauth_configured ? var.zoho_artwork_sync_mode : "off"
   zoho_artwork_writeback_mode = local.zoho_crm_oauth_configured ? var.zoho_artwork_writeback_mode : "off"
 
+  # The artwork stock location write (Products.LAX_Location) needs the same OAuth trio; without it
+  # it stays off so the worker boots (apps/worker/src/env.ts requires the trio when not off).
+  zoho_artwork_location_mode = local.zoho_crm_oauth_configured ? var.zoho_artwork_location_mode : "off"
+
   # LAX listing sync and QC-ready need the same OAuth trio; without it they stay off so the worker
   # boots (apps/worker/src/env.ts requires the trio whenever either mode is not off).
   zoho_artwork_listing_mode = local.zoho_crm_oauth_configured ? var.zoho_artwork_listing_mode : "off"
@@ -823,6 +827,7 @@ locals {
           { key = "ZOHO_CRM_UPSERT_TRIGGER", value = "[]", type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_ARTWORK_SYNC_MODE", value = local.zoho_artwork_sync_mode, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_ARTWORK_WRITEBACK_MODE", value = local.zoho_artwork_writeback_mode, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_ARTWORK_LOCATION_MODE", value = local.zoho_artwork_location_mode, type = "GENERAL", scope = "RUN_TIME" },
           { key = "WEBHOOK_EVENTS_PROCESS", value = local.worker_webhook_events_process ? "true" : "false", type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_ARTWORK_LISTING_MODE", value = local.zoho_artwork_listing_mode, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_QC_READY_MODE", value = local.zoho_qc_ready_mode, type = "GENERAL", scope = "RUN_TIME" },
