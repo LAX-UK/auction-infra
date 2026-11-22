@@ -960,6 +960,15 @@ variable "zoho_artwork_listing_mode" {
     error_message = "zoho_artwork_listing_mode must be off, dry_run, or live."
   }
 }
+variable "zoho_fulfilment_mirror_mode" {
+  type        = string
+  default     = "dry_run"
+  description = "ZOHO_FULFILMENT_MIRROR_MODE on the test worker (Shop orders, framing and dispatch mirrored to Zoho CRM). Forced to off while the Zoho OAuth trio is unset (the worker requires it when not off)."
+  validation {
+    condition     = contains(["off", "dry_run", "live"], var.zoho_fulfilment_mirror_mode)
+    error_message = "zoho_fulfilment_mirror_mode must be off, dry_run, or live."
+  }
+}
 variable "zoho_qc_ready_mode" {
   type        = string
   default     = "off"

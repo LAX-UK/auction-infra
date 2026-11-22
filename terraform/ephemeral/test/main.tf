@@ -289,8 +289,9 @@ locals {
 
   # LAX listing sync and QC-ready need the same OAuth trio; without it they stay off so the worker
   # boots (apps/worker/src/env.ts requires the trio whenever either mode is not off).
-  zoho_artwork_listing_mode = local.zoho_crm_oauth_configured ? var.zoho_artwork_listing_mode : "off"
-  zoho_qc_ready_mode        = local.zoho_crm_oauth_configured ? var.zoho_qc_ready_mode : "off"
+  zoho_artwork_listing_mode   = local.zoho_crm_oauth_configured ? var.zoho_artwork_listing_mode : "off"
+  zoho_qc_ready_mode          = local.zoho_crm_oauth_configured ? var.zoho_qc_ready_mode : "off"
+  zoho_fulfilment_mirror_mode = local.zoho_crm_oauth_configured ? var.zoho_fulfilment_mirror_mode : "off"
   # QC-ready reads Zoho notices, so the worker must process inbound webhook events for it too.
   worker_webhook_events_process = local.zoho_artwork_sync_mode != "off" || local.zoho_qc_ready_mode != "off"
 
@@ -826,6 +827,7 @@ locals {
           { key = "WEBHOOK_EVENTS_PROCESS", value = local.worker_webhook_events_process ? "true" : "false", type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_ARTWORK_LISTING_MODE", value = local.zoho_artwork_listing_mode, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ZOHO_QC_READY_MODE", value = local.zoho_qc_ready_mode, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "ZOHO_FULFILMENT_MIRROR_MODE", value = local.zoho_fulfilment_mirror_mode, type = "GENERAL", scope = "RUN_TIME" },
           # The Zoho Product links back to lax.art and LAX Admin (CO-3F3, ZO-LL-ENV).
           { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
           { key = "LAX_ADMIN_PUBLIC_URL", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
