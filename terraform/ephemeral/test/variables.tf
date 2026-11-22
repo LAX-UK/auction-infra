@@ -950,6 +950,17 @@ variable "collection_organizer_name" {
   description = "COLLECTION_ORGANIZER_NAME on the test worker: display name on collection calendar invites (the Bid entity)."
 }
 
+# --- Zoho artwork stock location (ZI-6) --------------------------------------------------------
+variable "zoho_artwork_location_mode" {
+  type        = string
+  default     = "dry_run"
+  description = "ZOHO_ARTWORK_LOCATION_MODE on the test worker (the artwork's stock location written to Zoho CRM Products.LAX_Location). Forced to off while the Zoho OAuth trio is unset (the worker requires it when not off)."
+  validation {
+    condition     = contains(["off", "dry_run", "live"], var.zoho_artwork_location_mode)
+    error_message = "zoho_artwork_location_mode must be off, dry_run, or live."
+  }
+}
+
 # --- Zoho LAX listing sync and QC-ready (ZO-LL-ENV, ZC-3) --------------------------------------
 variable "zoho_artwork_listing_mode" {
   type        = string
