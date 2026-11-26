@@ -345,6 +345,9 @@ locals {
         # The platform ingress range only, never Cloudflare's alone (see auth_trusted_proxy_cidrs).
         { key = "AUTH_TRUSTED_PROXY_CIDRS", value = var.auth_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+        # Products account deletion asks before it starts or completes. Bid only: LAX Shop's API is
+        # not in this stack, and a listed product that cannot be reached blocks every deletion.
+        { key = "IDENTITY_DELETION_ELIGIBILITY_PRODUCTS", value = "bid", type = "GENERAL", scope = "RUN_TIME" },
         { key = "APPLE_DOMAIN_ASSOCIATION", value = var.apple_domain_association, type = "SECRET", scope = "RUN_TIME" },
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
