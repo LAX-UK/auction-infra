@@ -464,6 +464,8 @@ locals {
         { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         # Account deletion asks LAX Shop for blockers (open orders, unpaid payouts) before it proceeds.
         { key = "SHOP_API_INTERNAL_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
+        # Products account deletion asks before it starts or completes; required in production mode.
+        { key = "IDENTITY_DELETION_ELIGIBILITY_PRODUCTS", value = "bid,shop", type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGIN", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
