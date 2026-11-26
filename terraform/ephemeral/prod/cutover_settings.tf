@@ -119,6 +119,12 @@ locals {
 
   account_image_tag = var.account_image_tag != "" ? var.account_image_tag : var.app_image_tag
 
+  # Build-only Sentry settings stay out of Account's runtime env, as for auth (main.tf).
+  account_sentry_env = [
+    for item in local.sentry_env_for["account"] :
+    item if !contains(["SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
+  ]
+
   # LAX Account (apps/account). It joins the app only when account_enabled is true, because the
   # lax-prod-account image is built by main's image build and does not exist before the cutover.
   account_components = var.account_enabled ? [
@@ -151,7 +157,7 @@ locals {
         { key = "LAX_BID_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TRUSTED_PROXY_CIDRS", value = var.account_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
-      ], local.sentry_env_for["account"])
+      ], local.account_sentry_env)
     },
   ] : []
 }
