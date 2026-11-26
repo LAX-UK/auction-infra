@@ -46,28 +46,33 @@ override_module {
 
 # Placeholders only: they satisfy the validations and are never sent anywhere (all providers are mocked).
 variables {
-  digitalocean_token                 = "placeholder"
-  cloudflare_api_token               = "placeholder"
-  cloudflare_account_id              = "placeholder"
-  enable_sentry_remote_state         = false
-  app_deploy_source                  = "image"
-  app_image_tag                      = "0123456789abcdef0123456789abcdef01234567"
-  identity_machine_client_id         = "placeholder-machine-client"
-  identity_machine_client_secret     = "placeholder-placeholder-placeholder-0000"
-  api_ssr_client_ip_token            = "placeholder-placeholder-0000"
-  alert_link_secret                  = "placeholder-placeholder-placeholder-0000"
-  oidc_client_secret_lax_bid_web     = "placeholder-placeholder-placeholder-0000"
-  oidc_client_secret_lax_account_web = "placeholder-placeholder-placeholder-0000"
-  bid_bff_session_encryption_key     = "0000000000000000000000000000000000000000000000000000000000000000"
-  lax_account_session_encryption_key = "placeholder-placeholder-placeholder-0000"
-  auth_trusted_proxy_cidrs           = "192.0.2.0/24"
-  api_trusted_proxy_cidrs            = "192.0.2.0/24"
-  web_trusted_proxy_cidrs            = "192.0.2.0/24"
-  account_trusted_proxy_cidrs        = "192.0.2.0/24"
-  strict_bid_eligibility_enabled     = "true"
-  kyc_onboarding_enabled             = "true"
-  full_buyer_onboarding_enabled      = "true"
-  marketing_prompts_enabled          = "true"
+  digitalocean_token                       = "placeholder"
+  cloudflare_api_token                     = "placeholder"
+  cloudflare_account_id                    = "placeholder"
+  enable_sentry_remote_state               = false
+  app_deploy_source                        = "image"
+  app_image_tag                            = "0123456789abcdef0123456789abcdef01234567"
+  identity_machine_client_secret           = "placeholder-placeholder-placeholder-0000"
+  api_ssr_client_ip_token                  = "placeholder-placeholder-0000"
+  alert_link_secret                        = "placeholder-placeholder-placeholder-0000"
+  oidc_client_secret_lax_bid_web           = "placeholder-placeholder-placeholder-0000"
+  oidc_client_secret_lax_account_web       = "placeholder-placeholder-placeholder-0000"
+  bid_bff_session_encryption_key           = "0000000000000000000000000000000000000000000000000000000000000000"
+  lax_account_session_encryption_key       = "placeholder-placeholder-placeholder-0000"
+  staff_email_change_machine_client_secret = "placeholder-placeholder-placeholder-0000"
+  data_requests_machine_client_secret      = "placeholder-placeholder-placeholder-0000"
+  subject_export_machine_client_secret     = "placeholder-placeholder-placeholder-0000"
+  subject_export_reader_client_secret      = "placeholder-placeholder-placeholder-0000"
+  terraform_spaces_access_key_id           = "placeholder"
+  terraform_spaces_secret_access_key       = "placeholder"
+  auth_trusted_proxy_cidrs                 = "192.0.2.0/24"
+  api_trusted_proxy_cidrs                  = "192.0.2.0/24"
+  web_trusted_proxy_cidrs                  = "192.0.2.0/24"
+  account_trusted_proxy_cidrs              = "192.0.2.0/24"
+  strict_bid_eligibility_enabled           = "true"
+  kyc_onboarding_enabled                   = "true"
+  full_buyer_onboarding_enabled            = "true"
+  marketing_prompts_enabled                = "true"
 }
 
 run "account_enabled_renders_component" {
@@ -121,5 +126,27 @@ run "account_disabled_by_default" {
   assert {
     condition     = !contains(module.app.spec_domains, "account.lax.bid")
     error_message = "without account_enabled account.lax.bid must not be attached"
+  }
+}
+
+run "subject_export_bucket_is_private_and_expires" {
+  command = plan
+
+  assert {
+    condition     = digitalocean_spaces_bucket.subject_exports.acl == "private"
+    error_message = "the Download my data bucket must be private"
+  }
+
+  assert {
+    condition = anytrue([
+      for rule in digitalocean_spaces_bucket.subject_exports.lifecycle_rule :
+      rule.enabled && rule.prefix == "subject-exports/" && one(rule.expiration).days == 8
+    ])
+    error_message = "objects under subject-exports/ must expire after 8 days"
+  }
+
+  assert {
+    condition     = alltrue([for g in digitalocean_spaces_key.subject_export_read.grant : g.permission == "read"])
+    error_message = "the sign-in service's export key must be read-only"
   }
 }

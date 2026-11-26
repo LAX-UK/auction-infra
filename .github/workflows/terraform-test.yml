@@ -48,7 +48,7 @@ jobs:
         working-directory: terraform/ephemeral/prod
         run: |
           set -euo pipefail
-          terraform fmt -check account-component.tftest.hcl cutover_settings.tf ../../modules/digitalocean-app/outputs.tf
+          terraform fmt -check account-component.tftest.hcl cutover_settings.tf subject_exports.tf ../../modules/digitalocean-app/outputs.tf
           terraform test -filter=account-component.tftest.hcl
 
   atg-white-label:

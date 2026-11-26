@@ -44,6 +44,15 @@ locals {
     account       = "SENTRY_DSN_ACCOUNT"
   }
 
+  # LAX Account has no project in sentry/prod yet: its DSN comes from the variable (fed from the
+  # GitHub secret of the same name), as on test. A project in remote state wins once it exists.
+  sentry_fallback_dsns = {
+    account = nonsensitive(var.sentry_dsn_account)
+  }
+  sentry_fallback_app_config = {
+    account = { traces_sample_rate = 0.05, profiles_sample_rate = 0 }
+  }
+
   sentry_next_public_dsn_keys = {
     web  = "NEXT_PUBLIC_SENTRY_DSN_WEB"
     art  = "NEXT_PUBLIC_SENTRY_DSN_ART"
@@ -61,12 +70,22 @@ locals {
     { key = "SENTRY_AUTH_TOKEN", value = var.sentry_auth_token, type = "SECRET", scope = "RUN_AND_BUILD_TIME" },
   ] : []
 
+  # The fallback app joins only when it has a DSN, so an empty variable adds nothing.
+  sentry_effective_dsns = merge(
+    { for app, dsn in local.sentry_fallback_dsns : app => dsn if trimspace(dsn) != "" },
+    local.sentry_dsns,
+  )
+  sentry_effective_app_config = merge(
+    { for app, cfg in local.sentry_fallback_app_config : app => cfg if trimspace(local.sentry_fallback_dsns[app]) != "" },
+    local.sentry_app_config,
+  )
+
   _sentry_env_configured = {
-    for app, cfg in local.sentry_app_config : app => concat(
+    for app, cfg in local.sentry_effective_app_config : app => concat(
       local.sentry_common_env,
       local.sentry_build_env,
-      lookup(local.sentry_dsn_env_keys, app, null) != null && lookup(local.sentry_dsns, app, "") != "" ? [
-        { key = local.sentry_dsn_env_keys[app], value = local.sentry_dsns[app], type = "SECRET", scope = "RUN_TIME" },
+      lookup(local.sentry_dsn_env_keys, app, null) != null && lookup(local.sentry_effective_dsns, app, "") != "" ? [
+        { key = local.sentry_dsn_env_keys[app], value = local.sentry_effective_dsns[app], type = "SECRET", scope = "RUN_TIME" },
       ] : [],
       lookup(local.sentry_next_public_dsn_keys, app, null) != null && lookup(local.sentry_dsns, app, "") != "" ? [
         { key = local.sentry_next_public_dsn_keys[app], value = local.sentry_dsns[app], type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },

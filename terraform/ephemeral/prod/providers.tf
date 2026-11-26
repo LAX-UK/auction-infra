@@ -35,6 +35,9 @@ terraform {
 
 provider "digitalocean" {
   token = var.digitalocean_token
+  # Manages the private "Download my data" bucket and its key (subject_exports.tf).
+  spaces_access_id  = var.terraform_spaces_access_key_id
+  spaces_secret_key = var.terraform_spaces_secret_access_key
 }
 
 provider "cloudflare" {

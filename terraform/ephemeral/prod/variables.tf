@@ -734,14 +734,6 @@ variable "zoho_crm_lead_status_new" {
 # Used in cutover_settings.tf. Each variable without a default must be set in the GitHub `prod`
 # environment (secret or variable of the upper-case name) before any prod plan or apply.
 
-variable "identity_machine_client_id" {
-  type        = string
-  description = "Machine client id the API presents to the sign-in service. Any identifier; the same value goes to api and auth (GitHub prod variable IDENTITY_MACHINE_CLIENT_ID)."
-  validation {
-    condition     = trimspace(var.identity_machine_client_id) != ""
-    error_message = "identity_machine_client_id must be set (GitHub prod variable IDENTITY_MACHINE_CLIENT_ID)."
-  }
-}
 
 variable "identity_machine_client_secret" {
   type        = string
@@ -751,6 +743,78 @@ variable "identity_machine_client_secret" {
     condition     = length(trimspace(var.identity_machine_client_secret)) >= 32
     error_message = "identity_machine_client_secret must be at least 32 characters (GitHub prod secret IDENTITY_MACHINE_CLIENT_SECRET)."
   }
+}
+
+# Machine credentials for Bid admin's staff email change and Data requests, and for "Download my
+# data". Each secret is checked by one side and presented by the other; the ids are fixed in
+# cutover_settings.tf.
+variable "staff_email_change_machine_client_secret" {
+  type        = string
+  sensitive   = true
+  description = "Staff-assisted email change: the api presents it, auth checks it. At least 32 characters (GitHub prod secret STAFF_EMAIL_CHANGE_MACHINE_CLIENT_SECRET)."
+  validation {
+    condition     = length(trimspace(var.staff_email_change_machine_client_secret)) >= 32
+    error_message = "staff_email_change_machine_client_secret must be at least 32 characters (GitHub prod secret STAFF_EMAIL_CHANGE_MACHINE_CLIENT_SECRET)."
+  }
+}
+
+variable "data_requests_machine_client_secret" {
+  type        = string
+  sensitive   = true
+  description = "Bid admin Data requests: the api presents it, auth checks it. At least 32 characters (GitHub prod secret DATA_REQUESTS_MACHINE_CLIENT_SECRET)."
+  validation {
+    condition     = length(trimspace(var.data_requests_machine_client_secret)) >= 32
+    error_message = "data_requests_machine_client_secret must be at least 32 characters (GitHub prod secret DATA_REQUESTS_MACHINE_CLIENT_SECRET)."
+  }
+}
+
+variable "subject_export_machine_client_secret" {
+  type        = string
+  sensitive   = true
+  description = "Download my data: the worker presents it to auth's progress and purge routes; auth checks it. At least 32 characters (GitHub prod secret SUBJECT_EXPORT_MACHINE_CLIENT_SECRET)."
+  validation {
+    condition     = length(trimspace(var.subject_export_machine_client_secret)) >= 32
+    error_message = "subject_export_machine_client_secret must be at least 32 characters (GitHub prod secret SUBJECT_EXPORT_MACHINE_CLIENT_SECRET)."
+  }
+}
+
+variable "subject_export_reader_client_secret" {
+  type        = string
+  sensitive   = true
+  description = "Download my data: the worker presents it to each product's export reader; the api checks it. At least 32 characters (GitHub prod secret IDENTITY_SUBJECT_EXPORT_CLIENT_SECRET)."
+  validation {
+    condition     = length(trimspace(var.subject_export_reader_client_secret)) >= 32
+    error_message = "subject_export_reader_client_secret must be at least 32 characters (GitHub prod secret IDENTITY_SUBJECT_EXPORT_CLIENT_SECRET)."
+  }
+}
+
+variable "terraform_spaces_access_key_id" {
+  type        = string
+  sensitive   = true
+  description = "Spaces key Terraform uses to manage the private export bucket and its key; never given to an app (GitHub prod secret TF_SPACES_ACCESS_KEY_ID)."
+  validation {
+    condition     = trimspace(var.terraform_spaces_access_key_id) != ""
+    error_message = "terraform_spaces_access_key_id must be set (GitHub prod secret TF_SPACES_ACCESS_KEY_ID)."
+  }
+}
+
+variable "terraform_spaces_secret_access_key" {
+  type        = string
+  sensitive   = true
+  description = "Secret for terraform_spaces_access_key_id (GitHub prod secret TF_SPACES_SECRET_ACCESS_KEY)."
+  validation {
+    condition     = trimspace(var.terraform_spaces_secret_access_key) != ""
+    error_message = "terraform_spaces_secret_access_key must be set (GitHub prod secret TF_SPACES_SECRET_ACCESS_KEY)."
+  }
+}
+
+# LAX Account's DSN while sentry/prod has no account project; the same GitHub secret the image
+# build bakes in as NEXT_PUBLIC_SENTRY_DSN_ACCOUNT. A project in remote state wins once it exists.
+variable "sentry_dsn_account" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "SENTRY_DSN_ACCOUNT runtime DSN for LAX Account (GitHub prod secret SENTRY_DSN_ACCOUNT). Empty: account reports no server errors."
 }
 
 variable "api_ssr_client_ip_token" {

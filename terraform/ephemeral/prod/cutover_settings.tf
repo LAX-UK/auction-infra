@@ -16,6 +16,14 @@
 locals {
   account_origin = "https://${local.domain.account}"
 
+  # Machine client ids: any identifiers, but auth refuses two that are equal. These are the ids
+  # test runs with. Only the secrets are sensitive; they come from GitHub prod secrets.
+  identity_machine_client_id   = "auth-service"
+  staff_email_change_client_id = "staff-email-change"
+  data_requests_client_id      = "bid-data-requests"
+  subject_export_worker_id     = "subject-export-worker"
+  subject_export_reader_id     = "subject-export"
+
   # Public page cache purge (docs/runbooks/public-page-cache.md in the monorepo). Optional: with
   # neither setting, api and worker send no purge and the web route answers 404.
   web_revalidate_configured = var.web_revalidate_url != ""
@@ -54,8 +62,17 @@ locals {
       { key = "API_TRUSTED_PROXY_CIDRS", value = var.api_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
       { key = "API_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
       # The API and the sign-in service authenticate each other with this pair (same on auth).
-      { key = "IDENTITY_MACHINE_CLIENT_ID", value = var.identity_machine_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_MACHINE_CLIENT_ID", value = local.identity_machine_client_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = var.identity_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      # Bid admin: staff-assisted email change and Data requests (Compliance), each with its own
+      # credential for the sign-in service (auth checks the same pair).
+      { key = "IDENTITY_STAFF_EMAIL_CHANGE_CLIENT_ID", value = local.staff_email_change_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_STAFF_EMAIL_CHANGE_CLIENT_SECRET", value = var.staff_email_change_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "IDENTITY_DATA_REQUESTS_CLIENT_ID", value = local.data_requests_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_DATA_REQUESTS_CLIENT_SECRET", value = var.data_requests_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      # "Download my data": the pair Bid checks when the worker collects a person's Bid records.
+      { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_ID", value = local.subject_export_reader_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_SECRET", value = var.subject_export_reader_client_secret, type = "SECRET", scope = "RUN_TIME" },
       # Signs the confirm and stop links in alert emails (same on worker).
       { key = "ALERT_LINK_SECRET", value = var.alert_link_secret, type = "SECRET", scope = "RUN_TIME" },
       { key = "STRICT_BID_ELIGIBILITY_ENABLED", value = var.strict_bid_eligibility_enabled, type = "GENERAL", scope = "RUN_TIME" },
@@ -67,8 +84,21 @@ locals {
       { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
       { key = "LAX_ART_ORIGIN", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
       { key = "LAX_ACCOUNT_ORIGIN", value = local.account_origin, type = "GENERAL", scope = "RUN_TIME" },
-      { key = "IDENTITY_MACHINE_CLIENT_ID", value = var.identity_machine_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_MACHINE_CLIENT_ID", value = local.identity_machine_client_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = var.identity_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "STAFF_EMAIL_CHANGE_MACHINE_CLIENT_ID", value = local.staff_email_change_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "STAFF_EMAIL_CHANGE_MACHINE_CLIENT_SECRET", value = var.staff_email_change_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "DATA_REQUESTS_MACHINE_CLIENT_ID", value = local.data_requests_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "DATA_REQUESTS_MACHINE_CLIENT_SECRET", value = var.data_requests_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      # "Download my data": the worker's credential for the progress route, and read-only keys to
+      # the private export bucket so auth can sign 5-minute downloads (subject_exports.tf).
+      { key = "SUBJECT_EXPORT_MACHINE_CLIENT_ID", value = local.subject_export_worker_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_MACHINE_CLIENT_SECRET", value = var.subject_export_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_BUCKET", value = digitalocean_spaces_bucket.subject_exports.name, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_ENDPOINT", value = local.subject_export_endpoint, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_READ_ACCESS_KEY_ID", value = digitalocean_spaces_key.subject_export_read.access_key, type = "SECRET", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_READ_SECRET_ACCESS_KEY", value = digitalocean_spaces_key.subject_export_read.secret_key, type = "SECRET", scope = "RUN_TIME" },
     ]
 
     ws = [
