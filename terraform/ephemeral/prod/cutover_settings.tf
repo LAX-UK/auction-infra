@@ -1,0 +1,115 @@
+# Settings LAX Bid, the sign-in service and LAX Account need when production moves from the
+# release branch to main. Everything here is additive: the release build ignores variables it does
+# not read, so this can be applied before the maintenance window. Names the release build still
+# reads (COOKIE_DOMAIN, OIDC_ISSUER, JWKS_URL, BREVO_*, MARKETING_CONTACT_SYNC_PROVIDER) stay in
+# main.tf until the cutover is done.
+#
+# Every secret comes from a GitHub `prod` environment secret through TF_VAR_* (see the monorepo's
+# terraform-plan-prod.yml and terraform-apply-prod.yml). Nothing is generated or stored here.
+#
+# Shop and lax.art are not part of this step: no Shop or lax.art component, secret or flag is
+# added. Where Bid, auth or Account read a Shop or lax.art setting, it is left unset so the feature
+# stays off (auth: SHOP_API_INTERNAL_BASE_URL, so self-service deletion fails closed; api:
+# SHOP_API_INTERNAL_URL, so art-listing actions answer 503; web and Account: the Shop and lax.art
+# link URLs, so those links are omitted).
+
+locals {
+  account_origin = "https://${local.domain.account}"
+
+  cutover_env = {
+    web = [
+      # The Bid web server tells the API the visitor's address with this token (same value as api).
+      { key = "API_SSR_CLIENT_IP_TOKEN", value = var.api_ssr_client_ip_token, type = "SECRET", scope = "RUN_TIME" },
+      # Bid's sign-in client (BFF): apps/web/src/lib/bff/config.server.ts.
+      { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "NEXT_PUBLIC_SITE_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
+      { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = var.oidc_client_secret_lax_bid_web, type = "SECRET", scope = "RUN_TIME" },
+      { key = "BID_BFF_SESSION_ENCRYPTION_KEY", value = var.bid_bff_session_encryption_key, type = "SECRET", scope = "RUN_TIME" },
+      { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+      # Per-visitor sign-in start limits (apps/web/src/lib/http/visitor-ip.ts).
+      { key = "TRUSTED_PROXY_CIDRS", value = var.web_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+      # Public sale and lot page cache purge (docs/runbooks/public-page-cache.md).
+      { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
+      # Rollout flags the live spec already carries; unset means off in production.
+      { key = "STRICT_BID_ELIGIBILITY_ENABLED", value = var.strict_bid_eligibility_enabled, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "KYC_ONBOARDING_ENABLED", value = var.kyc_onboarding_enabled, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "FULL_BUYER_ONBOARDING_ENABLED", value = var.full_buyer_onboarding_enabled, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "MARKETING_PROMPTS_ENABLED", value = var.marketing_prompts_enabled, type = "GENERAL", scope = "RUN_TIME" },
+    ]
+
+    api = [
+      { key = "API_SSR_CLIENT_IP_TOKEN", value = var.api_ssr_client_ip_token, type = "SECRET", scope = "RUN_TIME" },
+      { key = "API_TRUSTED_PROXY_CIDRS", value = var.api_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "API_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+      # The API and the sign-in service authenticate each other with this pair (same on auth).
+      { key = "IDENTITY_MACHINE_CLIENT_ID", value = var.identity_machine_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = var.identity_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      # Signs the confirm and stop links in alert emails (same on worker).
+      { key = "ALERT_LINK_SECRET", value = var.alert_link_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "WEB_REVALIDATE_URL", value = var.web_revalidate_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "STRICT_BID_ELIGIBILITY_ENABLED", value = var.strict_bid_eligibility_enabled, type = "GENERAL", scope = "RUN_TIME" },
+    ]
+
+    auth = [
+      # Auth sends its verification and reset emails through the API; the localhost default is
+      # refused in production (apps/auth/src/env.ts).
+      { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "LAX_ART_ORIGIN", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
+      { key = "LAX_ACCOUNT_ORIGIN", value = local.account_origin, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_MACHINE_CLIENT_ID", value = var.identity_machine_client_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = var.identity_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+    ]
+
+    ws = [
+      # The renamed issuer setting; ws refuses to start in production without it (apps/ws/src/env.ts).
+      { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+    ]
+
+    worker = [
+      { key = "ALERT_LINK_SECRET", value = var.alert_link_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "WEB_REVALIDATE_URL", value = var.web_revalidate_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
+    ]
+
+    # The ceiling is read only by main's migrate-prod.js. Left unset, main applies through its
+    # default (0159); the window sets it to "head" (packages/db/src/production-migration-ceiling.ts).
+    migrate = trimspace(var.production_migration_through) == "" ? [] : [
+      { key = "PRODUCTION_MIGRATION_THROUGH", value = trimspace(var.production_migration_through), type = "GENERAL", scope = "RUN_TIME" },
+    ]
+  }
+
+  account_image_tag = var.account_image_tag != "" ? var.account_image_tag : var.app_image_tag
+
+  # LAX Account (apps/account). It joins the app only when account_enabled is true, because the
+  # lax-prod-account image is built by main's image build and does not exist before the cutover.
+  account_components = var.account_enabled ? [
+    {
+      name              = "account"
+      kind              = "service"
+      source_dir        = "/"
+      dockerfile_path   = "apps/account/Dockerfile"
+      image_tag         = local.account_image_tag
+      http_port         = 3040
+      instance_size     = var.account_instance_size
+      instance_count    = var.account_instance_count
+      health_check_path = "/health/ready"
+      domain            = local.domain.account
+      primary_domain    = false
+      env = concat([
+        { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = local.account_origin, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = var.oidc_client_secret_lax_account_web, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = var.lax_account_session_encryption_key, type = "SECRET", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "LAX_BID_PUBLIC_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
+        # Read-only portfolio: Account reads the person's Bid activity from the API.
+        { key = "LAX_BID_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "TRUSTED_PROXY_CIDRS", value = var.account_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+      ], local.sentry_env_for["account"])
+    },
+  ] : []
+}

@@ -719,3 +719,230 @@ variable "zoho_crm_lead_status_new" {
     error_message = "zoho_crm_lead_status_new must not be empty."
   }
 }
+
+# --- Production cutover to main: LAX Bid, sign-in service and LAX Account ---------------------
+# Used in cutover_settings.tf. Each variable without a default must be set in the GitHub `prod`
+# environment (secret or variable of the upper-case name) before any prod plan or apply.
+
+variable "identity_machine_client_id" {
+  type        = string
+  description = "Machine client id the API presents to the sign-in service. Any identifier; the same value goes to api and auth (GitHub prod variable IDENTITY_MACHINE_CLIENT_ID)."
+  validation {
+    condition     = trimspace(var.identity_machine_client_id) != ""
+    error_message = "identity_machine_client_id must be set (GitHub prod variable IDENTITY_MACHINE_CLIENT_ID)."
+  }
+}
+
+variable "identity_machine_client_secret" {
+  type        = string
+  sensitive   = true
+  description = "Machine client secret shared by api and auth, at least 32 characters (GitHub prod secret IDENTITY_MACHINE_CLIENT_SECRET)."
+  validation {
+    condition     = length(trimspace(var.identity_machine_client_secret)) >= 32
+    error_message = "identity_machine_client_secret must be at least 32 characters (GitHub prod secret IDENTITY_MACHINE_CLIENT_SECRET)."
+  }
+}
+
+variable "api_ssr_client_ip_token" {
+  type        = string
+  sensitive   = true
+  description = "Token the Bid web server sends with the visitor address; the same value on api and web, at least 24 characters (GitHub prod secret API_SSR_CLIENT_IP_TOKEN)."
+  validation {
+    condition     = length(trimspace(var.api_ssr_client_ip_token)) >= 24
+    error_message = "api_ssr_client_ip_token must be at least 24 characters (GitHub prod secret API_SSR_CLIENT_IP_TOKEN)."
+  }
+}
+
+variable "alert_link_secret" {
+  type        = string
+  sensitive   = true
+  description = "Signs confirm and stop links in alert emails; the same value on api and worker, at least 32 characters (GitHub prod secret ALERT_LINK_SECRET)."
+  validation {
+    condition     = length(trimspace(var.alert_link_secret)) >= 32
+    error_message = "alert_link_secret must be at least 32 characters (GitHub prod secret ALERT_LINK_SECRET)."
+  }
+}
+
+variable "web_revalidate_url" {
+  type        = string
+  description = "Full URL of the Bid web cache purge route (POST /api/revalidate) that api and worker call (GitHub prod variable WEB_REVALIDATE_URL)."
+  validation {
+    condition     = can(regex("^https?://[^/]+/api/revalidate$", var.web_revalidate_url))
+    error_message = "web_revalidate_url must be the full URL of the web /api/revalidate route (GitHub prod variable WEB_REVALIDATE_URL)."
+  }
+}
+
+variable "web_revalidate_secret" {
+  type        = string
+  sensitive   = true
+  description = "Shared secret for the web cache purge route; the same value on api, worker and web, at least 32 characters (GitHub prod secret WEB_REVALIDATE_SECRET)."
+  validation {
+    condition     = length(trimspace(var.web_revalidate_secret)) >= 32
+    error_message = "web_revalidate_secret must be at least 32 characters (GitHub prod secret WEB_REVALIDATE_SECRET)."
+  }
+}
+
+variable "oidc_client_secret_lax_bid_web" {
+  type        = string
+  sensitive   = true
+  description = "Client secret of the lax-bid-web sign-in client; the same value is registered by configure-oidc-clients (GitHub prod secret OIDC_CLIENT_SECRET_LAX_BID_WEB)."
+  validation {
+    condition     = length(trimspace(var.oidc_client_secret_lax_bid_web)) >= 32
+    error_message = "oidc_client_secret_lax_bid_web must be at least 32 characters (GitHub prod secret OIDC_CLIENT_SECRET_LAX_BID_WEB)."
+  }
+}
+
+variable "oidc_client_secret_lax_account_web" {
+  type        = string
+  sensitive   = true
+  description = "Client secret of the lax-account-web sign-in client; the same value is registered by configure-oidc-clients (GitHub prod secret OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB)."
+  validation {
+    condition     = length(trimspace(var.oidc_client_secret_lax_account_web)) >= 32
+    error_message = "oidc_client_secret_lax_account_web must be at least 32 characters (GitHub prod secret OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB)."
+  }
+}
+
+variable "bid_bff_session_encryption_key" {
+  type        = string
+  sensitive   = true
+  description = "Bid web session key: 32 bytes as 64 hex characters, e.g. openssl rand -hex 32 (GitHub prod secret BID_BFF_SESSION_ENCRYPTION_KEY)."
+  validation {
+    condition     = can(regex("^[0-9a-fA-F]{64}$", var.bid_bff_session_encryption_key))
+    error_message = "bid_bff_session_encryption_key must be 64 hex characters (GitHub prod secret BID_BFF_SESSION_ENCRYPTION_KEY)."
+  }
+}
+
+variable "lax_account_session_encryption_key" {
+  type        = string
+  sensitive   = true
+  description = "LAX Account session key, at least 32 characters, e.g. openssl rand -hex 32 (GitHub prod secret LAX_ACCOUNT_SESSION_ENCRYPTION_KEY)."
+  validation {
+    condition     = length(trimspace(var.lax_account_session_encryption_key)) >= 32
+    error_message = "lax_account_session_encryption_key must be at least 32 characters (GitHub prod secret LAX_ACCOUNT_SESSION_ENCRYPTION_KEY)."
+  }
+}
+
+# Proxy ranges. Each must be the address range the platform ingress (and, for the API, the Bid web
+# server) connects from, proven on test before it is set here. Cloudflare's ranges alone pass the
+# start-up check but put every visitor in one rate-limit bucket.
+variable "auth_trusted_proxy_cidrs" {
+  type        = string
+  description = "Comma-separated CIDRs whose forwarded client address the sign-in service believes (GitHub prod variable AUTH_TRUSTED_PROXY_CIDRS)."
+  validation {
+    condition     = trimspace(var.auth_trusted_proxy_cidrs) != ""
+    error_message = "auth_trusted_proxy_cidrs must be set (GitHub prod variable AUTH_TRUSTED_PROXY_CIDRS); auth will not start without it."
+  }
+}
+
+variable "api_trusted_proxy_cidrs" {
+  type        = string
+  description = "Comma-separated CIDRs whose forwarded client address and client-IP token the API believes; must contain the address the Bid web server's calls arrive from (GitHub prod variable API_TRUSTED_PROXY_CIDRS)."
+  validation {
+    condition     = trimspace(var.api_trusted_proxy_cidrs) != ""
+    error_message = "api_trusted_proxy_cidrs must be set (GitHub prod variable API_TRUSTED_PROXY_CIDRS)."
+  }
+}
+
+variable "web_trusted_proxy_cidrs" {
+  type        = string
+  description = "Comma-separated CIDRs the Bid web server trusts for the visitor address (GitHub prod variable WEB_TRUSTED_PROXY_CIDRS)."
+  validation {
+    condition     = trimspace(var.web_trusted_proxy_cidrs) != ""
+    error_message = "web_trusted_proxy_cidrs must be set (GitHub prod variable WEB_TRUSTED_PROXY_CIDRS)."
+  }
+}
+
+variable "account_trusted_proxy_cidrs" {
+  type        = string
+  description = "Comma-separated CIDRs LAX Account trusts for the visitor address (GitHub prod variable ACCOUNT_TRUSTED_PROXY_CIDRS)."
+  validation {
+    condition     = trimspace(var.account_trusted_proxy_cidrs) != ""
+    error_message = "account_trusted_proxy_cidrs must be set (GitHub prod variable ACCOUNT_TRUSTED_PROXY_CIDRS)."
+  }
+}
+
+variable "web_instance_count" {
+  type        = number
+  description = "Bid web instances (GitHub prod variable WEB_INSTANCE_COUNT). Main's public page cache needs exactly one until the purge fan-out lands."
+  validation {
+    condition     = var.web_instance_count >= 1 && floor(var.web_instance_count) == var.web_instance_count
+    error_message = "web_instance_count must be a whole number of at least 1 (GitHub prod variable WEB_INSTANCE_COUNT)."
+  }
+}
+
+variable "account_enabled" {
+  type        = bool
+  default     = false
+  description = "Adds the LAX Account component and the account.lax.bid route. Leave false until the lax-prod-account image for the deploy SHA exists in DOCR (main's image build); release has no account image."
+}
+
+variable "account_image_tag" {
+  type        = string
+  default     = ""
+  description = "Immutable DOCR SHA for LAX Account. Empty inherits app_image_tag."
+}
+
+variable "account_instance_size" {
+  type        = string
+  description = "App Platform size slug for LAX Account (GitHub prod variable ACCOUNT_INSTANCE_SIZE)."
+  validation {
+    condition     = trimspace(var.account_instance_size) != ""
+    error_message = "account_instance_size must be set (GitHub prod variable ACCOUNT_INSTANCE_SIZE)."
+  }
+}
+
+variable "account_instance_count" {
+  type        = number
+  description = "LAX Account instances (GitHub prod variable ACCOUNT_INSTANCE_COUNT)."
+  validation {
+    condition     = var.account_instance_count >= 1 && floor(var.account_instance_count) == var.account_instance_count
+    error_message = "account_instance_count must be a whole number of at least 1 (GitHub prod variable ACCOUNT_INSTANCE_COUNT)."
+  }
+}
+
+# Rollout flags the live spec already sets on api and web; main treats unset as off in production.
+variable "strict_bid_eligibility_enabled" {
+  type        = string
+  description = "STRICT_BID_ELIGIBILITY_ENABLED on api and web (GitHub prod variable of the same name)."
+  validation {
+    condition     = contains(["true", "false"], var.strict_bid_eligibility_enabled)
+    error_message = "strict_bid_eligibility_enabled must be \"true\" or \"false\"."
+  }
+}
+
+variable "kyc_onboarding_enabled" {
+  type        = string
+  description = "KYC_ONBOARDING_ENABLED on web (GitHub prod variable of the same name)."
+  validation {
+    condition     = contains(["true", "false"], var.kyc_onboarding_enabled)
+    error_message = "kyc_onboarding_enabled must be \"true\" or \"false\"."
+  }
+}
+
+variable "full_buyer_onboarding_enabled" {
+  type        = string
+  description = "FULL_BUYER_ONBOARDING_ENABLED on web (GitHub prod variable of the same name)."
+  validation {
+    condition     = contains(["true", "false"], var.full_buyer_onboarding_enabled)
+    error_message = "full_buyer_onboarding_enabled must be \"true\" or \"false\"."
+  }
+}
+
+variable "marketing_prompts_enabled" {
+  type        = string
+  description = "MARKETING_PROMPTS_ENABLED on web (GitHub prod variable of the same name)."
+  validation {
+    condition     = contains(["true", "false"], var.marketing_prompts_enabled)
+    error_message = "marketing_prompts_enabled must be \"true\" or \"false\"."
+  }
+}
+
+variable "production_migration_through" {
+  type        = string
+  default     = ""
+  description = "Migration ceiling for main's migrate job (GitHub prod variable PRODUCTION_MIGRATION_THROUGH). Empty leaves it unset; \"head\" is for the cutover window only."
+  validation {
+    condition     = contains(["", "0159", "0160", "0161", "head"], trimspace(var.production_migration_through))
+    error_message = "production_migration_through must be empty, 0159, 0160, 0161 or head."
+  }
+}

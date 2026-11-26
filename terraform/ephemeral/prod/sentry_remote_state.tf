@@ -41,6 +41,7 @@ locals {
     shop          = "SENTRY_DSN_SHOP"
     shop-api      = "SENTRY_DSN_SHOP_API"
     shop-identity = "SENTRY_DSN_SHOP_IDENTITY"
+    account       = "SENTRY_DSN_ACCOUNT"
   }
 
   sentry_next_public_dsn_keys = {
@@ -82,7 +83,7 @@ locals {
   }
 
   sentry_env_for = {
-    for app in ["web", "api", "auth", "ws", "worker", "art", "shop", "shop-api", "shop-identity"] : app =>
+    for app in ["web", "api", "auth", "ws", "worker", "art", "shop", "shop-api", "shop-identity", "account"] : app =>
     lookup(local._sentry_env_configured, app, [])
   }
 }
