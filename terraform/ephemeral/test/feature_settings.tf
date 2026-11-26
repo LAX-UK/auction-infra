@@ -182,6 +182,9 @@ locals {
       { key = "SUBJECT_EXPORT_MACHINE_CLIENT_SECRET", value = random_password.subject_export_worker_secret.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_ID", value = local.subject_export_reader_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_SECRET", value = random_password.subject_export_reader_secret.result, type = "SECRET", scope = "RUN_TIME" },
+      # Products each "Download my data" copy covers besides LAX Account; required outside
+      # APP_ENV=development. Test runs shop-api, so both (needs SHOP_API_INTERNAL_BASE_URL above).
+      { key = "SUBJECT_EXPORT_PRODUCTS", value = "bid,shop", type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_BUCKET", value = digitalocean_spaces_bucket.subject_exports.name, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_ENDPOINT", value = local.subject_export_endpoint, type = "GENERAL", scope = "RUN_TIME" },
