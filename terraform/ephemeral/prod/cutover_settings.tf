@@ -108,6 +108,20 @@ locals {
 
     worker = concat([
       { key = "ALERT_LINK_SECRET", value = var.alert_link_secret, type = "SECRET", scope = "RUN_TIME" },
+      # "Download my data" (docs/runbooks/subject-data-export.md). Copies cover LAX Account
+      # (always) and Bid only: Shop's API is not in this stack, so no SHOP_API_INTERNAL_BASE_URL.
+      # Bid's address is the worker's API_INTERNAL_BASE_URL (main.tf).
+      { key = "SUBJECT_EXPORT_PRODUCTS", value = "bid", type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_MACHINE_CLIENT_ID", value = local.subject_export_worker_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_MACHINE_CLIENT_SECRET", value = var.subject_export_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_ID", value = local.subject_export_reader_id, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_SECRET", value = var.subject_export_reader_client_secret, type = "SECRET", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_BUCKET", value = digitalocean_spaces_bucket.subject_exports.name, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_ENDPOINT", value = local.subject_export_endpoint, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_WRITE_ACCESS_KEY_ID", value = digitalocean_spaces_key.subject_export_write.access_key, type = "SECRET", scope = "RUN_TIME" },
+      { key = "SUBJECT_EXPORT_WRITE_SECRET_ACCESS_KEY", value = digitalocean_spaces_key.subject_export_write.secret_key, type = "SECRET", scope = "RUN_TIME" },
     ], local.web_revalidate_sender_env)
 
     # The ceiling is read only by main's migrate-prod.js. Left unset, main applies through its

@@ -24,6 +24,16 @@ resource "digitalocean_spaces_bucket" "subject_exports" {
   }
 }
 
+# The worker writes each copy and deletes it on expiry: Spaces' readwrite permission covers both.
+resource "digitalocean_spaces_key" "subject_export_write" {
+  name = "lax-prod-subject-export-write"
+
+  grant {
+    bucket     = digitalocean_spaces_bucket.subject_exports.name
+    permission = "readwrite"
+  }
+}
+
 # The sign-in service only signs short-lived downloads, so its key reads.
 resource "digitalocean_spaces_key" "subject_export_read" {
   name = "lax-prod-subject-export-read"

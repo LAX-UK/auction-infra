@@ -149,4 +149,12 @@ run "subject_export_bucket_is_private_and_expires" {
     condition     = alltrue([for g in digitalocean_spaces_key.subject_export_read.grant : g.permission == "read"])
     error_message = "the sign-in service's export key must be read-only"
   }
+
+  assert {
+    condition = alltrue([
+      for g in digitalocean_spaces_key.subject_export_write.grant :
+      g.permission == "readwrite" && g.bucket == digitalocean_spaces_bucket.subject_exports.name
+    ])
+    error_message = "the worker's export key must be readwrite on the export bucket only"
+  }
 }
