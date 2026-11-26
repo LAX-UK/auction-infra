@@ -4,7 +4,7 @@ locals {
   app_platform_region  = "lon"
   redis_region         = "lon1"
   cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://lax.bid,https://api.lax.bid,https://auth.lax.bid,https://ws.lax.bid,https://event.lax.bid"
+  cors_allowed_origins = "https://lax.bid,https://api.lax.bid,https://auth.lax.bid,https://ws.lax.bid,https://event.lax.bid,https://account.lax.bid"
   oidc_issuer_url      = "https://auth.lax.bid"
   api_public_url       = "https://api.lax.bid"
   web_origin           = "https://lax.bid"
@@ -238,7 +238,7 @@ locals {
       http_port         = 3001
       instance_size     = "professional-xs"
       instance_count    = 2
-      health_check_path = "/health/ready"
+      health_check_path = "/health/live"
       domain            = local.domain.api
       primary_domain    = false
       env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.sentry_env_for["api"], local.org_module_hidden_env_api, [
@@ -315,16 +315,19 @@ locals {
       ], local.cutover_env.api)
     },
     {
-      name              = "auth"
-      kind              = "service"
-      source_dir        = "/"
-      dockerfile_path   = "apps/auth/Dockerfile"
-      http_port         = 3003
-      instance_size     = "professional-xs"
-      instance_count    = 2
-      health_check_path = "/health/ready"
-      domain            = local.domain.auth
-      primary_domain    = false
+      name            = "auth"
+      kind            = "service"
+      source_dir      = "/"
+      dockerfile_path = "apps/auth/Dockerfile"
+      http_port       = 3003
+      instance_size   = "professional-xs"
+      instance_count  = 2
+      # Admitted on readiness, with test's delay and period for auth.
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 15
+      domain                             = local.domain.auth
+      primary_domain                     = false
       env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
         { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
@@ -358,7 +361,7 @@ locals {
       http_port         = 3002
       instance_size     = "professional-xs"
       instance_count    = 3
-      health_check_path = "/health/ready"
+      health_check_path = "/health/live"
       domain            = local.domain.ws
       primary_domain    = false
       env = concat(

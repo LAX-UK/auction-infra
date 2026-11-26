@@ -43,6 +43,13 @@ jobs:
           set -euo pipefail
           terraform fmt -check art-identity-ingress.tftest.hcl ../../modules/storefront-identity-routes/main.tf
           terraform test -filter=art-identity-ingress.tftest.hcl
+      - name: LAX Account component contract (plan only, mocked providers)
+        if: matrix.env == 'prod'
+        working-directory: terraform/ephemeral/prod
+        run: |
+          set -euo pipefail
+          terraform fmt -check account-component.tftest.hcl cutover_settings.tf ../../modules/digitalocean-app/outputs.tf
+          terraform test -filter=account-component.tftest.hcl
 
   atg-white-label:
     runs-on: ubuntu-latest

@@ -16,8 +16,19 @@
 locals {
   account_origin = "https://${local.domain.account}"
 
+  # Public page cache purge (docs/runbooks/public-page-cache.md in the monorepo). Optional: with
+  # neither setting, api and worker send no purge and the web route answers 404.
+  web_revalidate_configured = var.web_revalidate_url != ""
+  web_revalidate_sender_env = local.web_revalidate_configured ? [
+    { key = "WEB_REVALIDATE_URL", value = var.web_revalidate_url, type = "GENERAL", scope = "RUN_TIME" },
+    { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
+  ] : []
+  web_revalidate_receiver_env = local.web_revalidate_configured ? [
+    { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
+  ] : []
+
   cutover_env = {
-    web = [
+    web = concat([
       # The Bid web server tells the API the visitor's address with this token (same value as api).
       { key = "API_SSR_CLIENT_IP_TOKEN", value = var.api_ssr_client_ip_token, type = "SECRET", scope = "RUN_TIME" },
       # Bid's sign-in client (BFF): apps/web/src/lib/bff/config.server.ts.
@@ -29,16 +40,16 @@ locals {
       # Per-visitor sign-in start limits (apps/web/src/lib/http/visitor-ip.ts).
       { key = "TRUSTED_PROXY_CIDRS", value = var.web_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
       { key = "TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
-      # Public sale and lot page cache purge (docs/runbooks/public-page-cache.md).
-      { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
+      # Silent sign-in across LAX products, as on test (apps/web/src/lib/auth/silent-sign-in).
+      { key = "SILENT_SSO_ENABLED", value = "true", type = "GENERAL", scope = "RUN_TIME" },
       # Rollout flags the live spec already carries; unset means off in production.
       { key = "STRICT_BID_ELIGIBILITY_ENABLED", value = var.strict_bid_eligibility_enabled, type = "GENERAL", scope = "RUN_TIME" },
       { key = "KYC_ONBOARDING_ENABLED", value = var.kyc_onboarding_enabled, type = "GENERAL", scope = "RUN_TIME" },
       { key = "FULL_BUYER_ONBOARDING_ENABLED", value = var.full_buyer_onboarding_enabled, type = "GENERAL", scope = "RUN_TIME" },
       { key = "MARKETING_PROMPTS_ENABLED", value = var.marketing_prompts_enabled, type = "GENERAL", scope = "RUN_TIME" },
-    ]
+    ], local.web_revalidate_receiver_env)
 
-    api = [
+    api = concat([
       { key = "API_SSR_CLIENT_IP_TOKEN", value = var.api_ssr_client_ip_token, type = "SECRET", scope = "RUN_TIME" },
       { key = "API_TRUSTED_PROXY_CIDRS", value = var.api_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
       { key = "API_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
@@ -47,10 +58,8 @@ locals {
       { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = var.identity_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
       # Signs the confirm and stop links in alert emails (same on worker).
       { key = "ALERT_LINK_SECRET", value = var.alert_link_secret, type = "SECRET", scope = "RUN_TIME" },
-      { key = "WEB_REVALIDATE_URL", value = var.web_revalidate_url, type = "GENERAL", scope = "RUN_TIME" },
-      { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
       { key = "STRICT_BID_ELIGIBILITY_ENABLED", value = var.strict_bid_eligibility_enabled, type = "GENERAL", scope = "RUN_TIME" },
-    ]
+    ], local.web_revalidate_sender_env)
 
     auth = [
       # Auth sends its verification and reset emails through the API; the localhost default is
@@ -67,11 +76,9 @@ locals {
       { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
     ]
 
-    worker = [
+    worker = concat([
       { key = "ALERT_LINK_SECRET", value = var.alert_link_secret, type = "SECRET", scope = "RUN_TIME" },
-      { key = "WEB_REVALIDATE_URL", value = var.web_revalidate_url, type = "GENERAL", scope = "RUN_TIME" },
-      { key = "WEB_REVALIDATE_SECRET", value = var.web_revalidate_secret, type = "SECRET", scope = "RUN_TIME" },
-    ]
+    ], local.web_revalidate_sender_env)
 
     # The ceiling is read only by main's migrate-prod.js. Left unset, main applies through its
     # default (0159); the window sets it to "head" (packages/db/src/production-migration-ceiling.ts).
@@ -86,17 +93,22 @@ locals {
   # lax-prod-account image is built by main's image build and does not exist before the cutover.
   account_components = var.account_enabled ? [
     {
-      name              = "account"
-      kind              = "service"
-      source_dir        = "/"
-      dockerfile_path   = "apps/account/Dockerfile"
-      image_tag         = local.account_image_tag
-      http_port         = 3040
-      instance_size     = var.account_instance_size
-      instance_count    = var.account_instance_count
-      health_check_path = "/health/ready"
-      domain            = local.domain.account
-      primary_domain    = false
+      name            = "account"
+      kind            = "service"
+      source_dir      = "/"
+      dockerfile_path = "apps/account/Dockerfile"
+      image_tag       = local.account_image_tag
+      http_port       = 3040
+      # Owner decision (26 Nov): one professional-xs instance.
+      instance_size  = "professional-xs"
+      instance_count = 1
+      # Readiness loads Account's whole config, so a misconfigured Account is not admitted. Delay
+      # and period are test's for its account component.
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 10
+      domain                             = local.domain.account
+      primary_domain                     = false
       env = concat([
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = local.account_origin, type = "GENERAL", scope = "RUN_TIME" },

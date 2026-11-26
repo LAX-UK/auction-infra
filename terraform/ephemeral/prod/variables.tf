@@ -221,7 +221,7 @@ variable "enable_whatsapp_channel" {
 variable "org_module_hidden" {
   type        = bool
   default     = true
-  description = "When true, hides the organisation module on production web and API (NEXT_PUBLIC_FORCE_ORG_MODULE / FORCE_ORG_MODULE kill switches). Set false to launch."
+  description = "When true, hides the organisation module on production web and API (NEXT_PUBLIC_FORCE_ORG_MODULE / FORCE_ORG_MODULE kill switches). The live spec has it hidden; the cutover sets ORG_MODULE_HIDDEN=false in window step W7, once the organisation flows pass end to end."
 }
 
 variable "zoho_campaigns_api_key" {
@@ -444,6 +444,11 @@ variable "check_in_token_secret" {
   default     = ""
   sensitive   = true
   description = "AES key for encrypted onsite-event pass tokens (admin resend). Empty -> Terraform generates and persists a stable random secret in state."
+  # Main's api refuses fewer than 48 characters in production (apps/api/src/env.ts).
+  validation {
+    condition     = var.check_in_token_secret == "" || length(var.check_in_token_secret) >= 48
+    error_message = "check_in_token_secret must be empty (generated in state) or at least 48 characters (GitHub prod secret CHECK_IN_TOKEN_SECRET)."
+  }
 }
 variable "invite_email_from" {
   type        = string
@@ -481,6 +486,11 @@ variable "xero_token_dek_key" {
   validation {
     condition     = var.xero_token_dek_key == "" || can(regex("^[0-9a-fA-F]{64}$", var.xero_token_dek_key))
     error_message = "xero_token_dek_key must be empty or 64 hex characters."
+  }
+  # Main's api will not start while XERO_CLIENT_ID is set without this key (apps/api/src/env.ts).
+  validation {
+    condition     = var.xero_client_id == "" || var.xero_token_dek_key != ""
+    error_message = "xero_token_dek_key is required while xero_client_id is set (GitHub prod secret XERO_TOKEN_DEK_KEY)."
   }
 }
 variable "xero_client_secret" {
@@ -765,20 +775,26 @@ variable "alert_link_secret" {
 
 variable "web_revalidate_url" {
   type        = string
-  description = "Full URL of the Bid web cache purge route (POST /api/revalidate) that api and worker call (GitHub prod variable WEB_REVALIDATE_URL)."
+  default     = ""
+  description = "Full URL of the Bid web cache purge route (POST /api/revalidate) that api and worker call (GitHub prod variable WEB_REVALIDATE_URL). Empty: no purge is sent and public pages refresh when their cache window ends."
   validation {
-    condition     = can(regex("^https?://[^/]+/api/revalidate$", var.web_revalidate_url))
-    error_message = "web_revalidate_url must be the full URL of the web /api/revalidate route (GitHub prod variable WEB_REVALIDATE_URL)."
+    condition     = var.web_revalidate_url == "" || can(regex("^https?://[^/]+/api/revalidate$", var.web_revalidate_url))
+    error_message = "web_revalidate_url must be empty or the full URL of the web /api/revalidate route (GitHub prod variable WEB_REVALIDATE_URL)."
   }
 }
 
 variable "web_revalidate_secret" {
   type        = string
+  default     = ""
   sensitive   = true
-  description = "Shared secret for the web cache purge route; the same value on api, worker and web, at least 32 characters (GitHub prod secret WEB_REVALIDATE_SECRET)."
+  description = "Shared secret for the web cache purge route; the same value on api, worker and web, at least 32 characters (GitHub prod secret WEB_REVALIDATE_SECRET). Set together with web_revalidate_url."
   validation {
-    condition     = length(trimspace(var.web_revalidate_secret)) >= 32
-    error_message = "web_revalidate_secret must be at least 32 characters (GitHub prod secret WEB_REVALIDATE_SECRET)."
+    condition     = var.web_revalidate_secret == "" || length(trimspace(var.web_revalidate_secret)) >= 32
+    error_message = "web_revalidate_secret must be empty or at least 32 characters (GitHub prod secret WEB_REVALIDATE_SECRET)."
+  }
+  validation {
+    condition     = (var.web_revalidate_secret == "") == (var.web_revalidate_url == "")
+    error_message = "Set web_revalidate_url and web_revalidate_secret together, or neither."
   }
 }
 
@@ -863,7 +879,8 @@ variable "account_trusted_proxy_cidrs" {
 
 variable "web_instance_count" {
   type        = number
-  description = "Bid web instances (GitHub prod variable WEB_INSTANCE_COUNT). Main's public page cache needs exactly one until the purge fan-out lands."
+  default     = 2
+  description = "Bid web instances (GitHub prod variable WEB_INSTANCE_COUNT). 2 is today's live count for the release build. Set to 1 in window step W7: main's public page cache is per instance and a purge reaches only one, until the purge fan-out lands."
   validation {
     condition     = var.web_instance_count >= 1 && floor(var.web_instance_count) == var.web_instance_count
     error_message = "web_instance_count must be a whole number of at least 1 (GitHub prod variable WEB_INSTANCE_COUNT)."
@@ -882,23 +899,7 @@ variable "account_image_tag" {
   description = "Immutable DOCR SHA for LAX Account. Empty inherits app_image_tag."
 }
 
-variable "account_instance_size" {
-  type        = string
-  description = "App Platform size slug for LAX Account (GitHub prod variable ACCOUNT_INSTANCE_SIZE)."
-  validation {
-    condition     = trimspace(var.account_instance_size) != ""
-    error_message = "account_instance_size must be set (GitHub prod variable ACCOUNT_INSTANCE_SIZE)."
-  }
-}
 
-variable "account_instance_count" {
-  type        = number
-  description = "LAX Account instances (GitHub prod variable ACCOUNT_INSTANCE_COUNT)."
-  validation {
-    condition     = var.account_instance_count >= 1 && floor(var.account_instance_count) == var.account_instance_count
-    error_message = "account_instance_count must be a whole number of at least 1 (GitHub prod variable ACCOUNT_INSTANCE_COUNT)."
-  }
-}
 
 # Rollout flags the live spec already sets on api and web; main treats unset as off in production.
 variable "strict_bid_eligibility_enabled" {
