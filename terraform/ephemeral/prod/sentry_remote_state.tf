@@ -46,11 +46,12 @@ locals {
 
   # LAX Account has no project in sentry/prod yet: its DSN comes from the variable (fed from the
   # GitHub secret of the same name), as on test. A project in remote state wins once it exists.
+  # Sample rates match Bid web in production (traces and profiles 0.05; SENTRY_*_SAMPLE_RATE).
   sentry_fallback_dsns = {
     account = nonsensitive(var.sentry_dsn_account)
   }
   sentry_fallback_app_config = {
-    account = { traces_sample_rate = 0.05, profiles_sample_rate = 0 }
+    account = { traces_sample_rate = 0.05, profiles_sample_rate = 0.05 }
   }
 
   sentry_next_public_dsn_keys = {
