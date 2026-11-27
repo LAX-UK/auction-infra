@@ -13,6 +13,27 @@
 const LAX_COOKIE_NAME = /^(?:__Secure-|__Host-)?(?:better-auth[.-]|lax[_-]|_lax_)/i;
 const SHIELD_HEADER = "x-lax-cookie-shield";
 
+// ATG's White Label single sign-on sends these requests to its own host (auctions.lax.bid), where
+// they do not exist. Sign-in and sign-out live on the LAX auth host.
+const AUTH_ORIGIN = "https://auth.lax.bid";
+const AUTH_PATHS = /^\/account(?:\/[a-z0-9-]+)?\/(authorise|logout)\/?$/i;
+const AUTH_TARGETS = { authorise: "/account/authorise/", logout: "/account/logout/" };
+
+/** Where to send an ATG sign-in or sign-out request on the LAX auth host, or null to proxy it. */
+function authRedirectTarget(url, method) {
+  if (method !== "GET" && method !== "HEAD") return null;
+  const match = AUTH_PATHS.exec(url.pathname);
+  if (!match) return null;
+  return `${AUTH_ORIGIN}${AUTH_TARGETS[match[1].toLowerCase()]}${url.search}`;
+}
+
+function authRedirect(location) {
+  return new Response(null, {
+    status: 302,
+    headers: { location, "cache-control": "no-store", [SHIELD_HEADER]: "1" },
+  });
+}
+
 function isLaxCookieName(name) {
   return LAX_COOKIE_NAME.test(name.trim());
 }
@@ -78,6 +99,8 @@ async function shieldedFetch(request) {
 export default {
   async fetch(request) {
     try {
+      const location = authRedirectTarget(new URL(request.url), request.method);
+      if (location) return authRedirect(location);
       return await shieldedFetch(request);
     } catch {
       return new Response("The auction site is temporarily unavailable.", {
