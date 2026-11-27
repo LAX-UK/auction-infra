@@ -339,6 +339,14 @@ locals {
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "VERIFY_ORIGIN", value = var.verify_origin, type = "GENERAL", scope = "RUN_TIME" },
+        # White-label auction sign-in; inert until ATG_SSO_ENABLED=true.
+        { key = "ATG_SSO_ENABLED", value = var.atg_sso_enabled, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_SSO_SHARED_SECRET", value = var.atg_sso_shared_secret, type = "SECRET", scope = "RUN_TIME" },
+        { key = "ATG_SSO_SECRET_ENCODING", value = var.atg_sso_secret_encoding, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_SSO_ISSUER", value = var.atg_sso_issuer, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_SSO_TENANT_ID", value = var.atg_sso_tenant_id, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_SSO_IDENTITY_URL", value = var.atg_sso_identity_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_SSO_RETURN_HOSTS", value = var.atg_sso_return_hosts, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TURNSTILE_SECRET_KEY", value = var.turnstile_secret_key, type = "SECRET", scope = "RUN_TIME" }
       ])
