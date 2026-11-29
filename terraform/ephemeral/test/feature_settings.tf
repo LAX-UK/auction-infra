@@ -24,6 +24,15 @@ resource "random_password" "ssr_client_ip_token" {
   special = false
 }
 
+# --- Client address diagnostic (temporary) ---------------------------------------------------
+# Switches on the auth and api diagnostic route that reports which address ranges requests arrive
+# from, so the production trusted proxy ranges can be set from evidence. The apps refuse it outside
+# APP_ENV=test. Remove with the diagnostic in the monorepo.
+resource "random_password" "client_address_diagnostic_token" {
+  length  = 48
+  special = false
+}
+
 # --- Machine clients (client id differs per purpose; the secret is at least 32 characters) -----
 # Staff-assisted email change: auth checks it, the Bid API presents it.
 resource "random_password" "staff_email_change_secret" {
@@ -130,6 +139,7 @@ locals {
       { key = "API_SSR_CLIENT_IP_TOKEN", value = random_password.ssr_client_ip_token.result, type = "SECRET", scope = "RUN_TIME" },
     ]
     api = [
+      { key = "CLIENT_ADDRESS_DIAGNOSTIC_TOKEN", value = random_password.client_address_diagnostic_token.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "API_SSR_CLIENT_IP_TOKEN", value = random_password.ssr_client_ip_token.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "ALERT_LINK_SECRET", value = random_password.alert_link_secret.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "IDENTITY_STAFF_EMAIL_CHANGE_CLIENT_ID", value = local.staff_email_change_client_id, type = "GENERAL", scope = "RUN_TIME" },
@@ -144,6 +154,7 @@ locals {
     ]
 
     auth = [
+      { key = "CLIENT_ADDRESS_DIAGNOSTIC_TOKEN", value = random_password.client_address_diagnostic_token.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "STAFF_EMAIL_CHANGE_MACHINE_CLIENT_ID", value = local.staff_email_change_client_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "STAFF_EMAIL_CHANGE_MACHINE_CLIENT_SECRET", value = random_password.staff_email_change_secret.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "DATA_REQUESTS_MACHINE_CLIENT_ID", value = local.data_requests_client_id, type = "GENERAL", scope = "RUN_TIME" },
@@ -182,6 +193,9 @@ locals {
       { key = "SUBJECT_EXPORT_MACHINE_CLIENT_SECRET", value = random_password.subject_export_worker_secret.result, type = "SECRET", scope = "RUN_TIME" },
       { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_ID", value = local.subject_export_reader_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_SECRET", value = random_password.subject_export_reader_secret.result, type = "SECRET", scope = "RUN_TIME" },
+      # Products each "Download my data" copy covers besides LAX Account; required outside
+      # APP_ENV=development. Test runs shop-api, so both (needs SHOP_API_INTERNAL_BASE_URL above).
+      { key = "SUBJECT_EXPORT_PRODUCTS", value = "bid,shop", type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_BUCKET", value = digitalocean_spaces_bucket.subject_exports.name, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_REGION", value = local.region, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_ENDPOINT", value = local.subject_export_endpoint, type = "GENERAL", scope = "RUN_TIME" },

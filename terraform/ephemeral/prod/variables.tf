@@ -1011,3 +1011,65 @@ variable "production_migration_through" {
     error_message = "production_migration_through must be empty, 0159, 0160, 0161 or head."
   }
 }
+
+# --- White-label auction sign-in (apps/auth/src/atg-sso). Off until atg_sso_enabled = "true". ---
+
+variable "atg_sso_enabled" {
+  type        = string
+  default     = "false"
+  description = "When \"true\", the auth service serves /account/authorise/ and /account/logout/ for the LAX Auctions white-label site."
+  validation {
+    condition     = contains(["true", "false"], var.atg_sso_enabled)
+    error_message = "atg_sso_enabled must be \"true\" or \"false\"."
+  }
+  validation {
+    condition = var.atg_sso_enabled == "false" || (
+      var.atg_sso_shared_secret != "" &&
+      var.atg_sso_issuer != "" &&
+      var.atg_sso_tenant_id != "" &&
+      startswith(var.atg_sso_identity_url, "https://")
+    )
+    error_message = "atg_sso_enabled = \"true\" needs atg_sso_shared_secret, atg_sso_issuer, atg_sso_tenant_id and an https atg_sso_identity_url; the auth service refuses to start without them."
+  }
+}
+
+variable "atg_sso_shared_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "HS256 shared secret agreed with ATG for white-label sign-in tokens."
+}
+
+variable "atg_sso_secret_encoding" {
+  type        = string
+  default     = "utf8"
+  description = "How the shared secret becomes key bytes: \"utf8\" (as written) or \"hex\" (hex-decoded). Confirm with ATG."
+  validation {
+    condition     = contains(["utf8", "hex"], var.atg_sso_secret_encoding)
+    error_message = "atg_sso_secret_encoding must be \"utf8\" or \"hex\"."
+  }
+}
+
+variable "atg_sso_issuer" {
+  type        = string
+  default     = "LAX2026SSO"
+  description = "Token issuer agreed with ATG (iss claim)."
+}
+
+variable "atg_sso_tenant_id" {
+  type        = string
+  default     = "auctions.lax.bid"
+  description = "ATG white-label tenant id; authorise requests for any other tenant are refused. Taken from ATG's live sign-in redirect; ATG to confirm."
+}
+
+variable "atg_sso_identity_url" {
+  type        = string
+  default     = "https://secure-login.globalauctionplatform.com"
+  description = "ATG Marketplace Identity base URL (https); tokens are sent to {url}/signin-sso. Taken from ATG's live sign-in redirect; ATG to confirm."
+}
+
+variable "atg_sso_return_hosts" {
+  type        = string
+  default     = "auctions.lax.bid"
+  description = "Comma-separated hosts a white-label sign-in may return to and a sign-out may go back to."
+}

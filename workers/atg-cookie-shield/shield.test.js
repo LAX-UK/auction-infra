@@ -148,6 +148,74 @@ describe("ATG cookie shield", () => {
     assert.equal(response.headers.get("x-lax-cookie-shield"), "1");
   });
 
+  describe("ATG single sign-on requests", () => {
+    const ORIGIN = "https://auctions.lax.bid";
+    const query = "?tenantId=t-1&redirectUrl=https%3A%2F%2Fauctions.lax.bid%2Fx&returnUrl=%2Flot%2F9";
+
+    async function redirected(path, init) {
+      const forwarded = stubUpstream();
+      const response = await shield.fetch(
+        new Request(`${ORIGIN}${path}`, { redirect: "manual", ...init }),
+      );
+      return { response, forwarded };
+    }
+
+    function assertRedirect({ response, forwarded }, location) {
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("location"), location);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal(response.headers.get("x-lax-cookie-shield"), "1");
+      assert.equal(response.headers.get("set-cookie"), null);
+      assert.equal(forwarded.length, 0);
+    }
+
+    it("sends a localised authorise request to LAX sign-in with the query intact", async () => {
+      const result = await redirected(`/account/en-us/authorise${query}`, {
+        headers: { cookie: "lax_consent=analytics; ASP.NET_SessionId=atg" },
+      });
+      assertRedirect(result, `https://auth.lax.bid/account/authorise/${query}`);
+    });
+
+    it("sends authorise without a locale and with a trailing slash", async () => {
+      assertRedirect(
+        await redirected(`/account/authorise${query}`),
+        `https://auth.lax.bid/account/authorise/${query}`,
+      );
+      assertRedirect(
+        await redirected(`/account/en-GB/authorise/${query}`),
+        `https://auth.lax.bid/account/authorise/${query}`,
+      );
+    });
+
+    it("sends logout to LAX sign-out, matching the path case-insensitively", async () => {
+      assertRedirect(await redirected("/account/en-us/logout"), "https://auth.lax.bid/account/logout/");
+      assertRedirect(await redirected("/Account/LOGOUT/?a=1"), "https://auth.lax.bid/account/logout/?a=1");
+    });
+
+    it("answers HEAD the same way", async () => {
+      assertRedirect(
+        await redirected(`/account/en/authorise${query}`, { method: "HEAD" }),
+        `https://auth.lax.bid/account/authorise/${query}`,
+      );
+    });
+
+    it("still proxies other account paths to ATG", async () => {
+      const { response, forwarded } = await redirected("/account/en-us/profile?x=1");
+      assert.equal(response.status, 200);
+      assert.equal(forwarded.length, 1);
+      assert.equal(forwarded[0].url, `${ORIGIN}/account/en-us/profile?x=1`);
+    });
+
+    it("does not redirect other methods", async () => {
+      const { response, forwarded } = await redirected(`/account/en-us/authorise${query}`, {
+        method: "POST",
+        body: "a=b",
+      });
+      assert.equal(response.status, 200);
+      assert.equal(forwarded.length, 1);
+    });
+  });
+
   it("never fails open and only has the default export", () => {
     const source = readFileSync(new URL("./shield.js", import.meta.url), "utf8");
     const code = source.replace(/^\s*\/\/.*$/gm, "");
