@@ -42,3 +42,17 @@ module "project" {
   environment   = local.environment
   resource_urns = []
 }
+
+# Planned-maintenance page for rehearsing the cutover window (off by default). Staff on the
+# allow-list reach the origin; everyone else gets the branded 503. The Worker has its own name so it
+# never replaces the prod one in the shared Cloudflare account.
+module "maintenance" {
+  source      = "../../modules/maintenance-page"
+  account_id  = var.cloudflare_account_id
+  zone_id     = module.cloudflare_domain.zone_id
+  hosts       = [for key in ["web", "api", "auth", "ws", "account"] : "${local.subdomains[key].name}.${local.zone_name}"]
+  worker_name = "lax-maintenance-test"
+  enabled     = var.maintenance_enabled
+  allowed_ips = var.maintenance_allowed_ips
+  back_by     = var.maintenance_back_by
+}
