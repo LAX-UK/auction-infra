@@ -22,7 +22,8 @@ resource "cloudflare_workers_script" "maintenance" {
   module             = true
   compatibility_date = "2025-09-01"
 
-  plain_text_binding {
+  # A Worker secret, so the staff addresses never appear in plans, state diffs or logs.
+  secret_text_binding {
     name = "ALLOWED_IPS"
     text = join(",", var.allowed_ips)
   }

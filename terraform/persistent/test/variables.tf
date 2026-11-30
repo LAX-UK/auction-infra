@@ -21,6 +21,7 @@ variable "maintenance_allowed_ips" {
   type        = list(string)
   default     = []
   description = "Staff IPv4/IPv6 addresses or CIDR ranges that bypass the maintenance page. Required when maintenance_enabled is true."
+  sensitive   = true
 }
 
 variable "maintenance_back_by" {
