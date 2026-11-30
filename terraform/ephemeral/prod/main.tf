@@ -59,6 +59,22 @@ locals {
   # LAX Account's public origin, used in alert email links (and served by the account component
   # once account_enabled is true).
   account_public_origin = "https://${local.domain.account}"
+
+  # Server-to-server addresses inside the app: component name and its http_port. They never leave
+  # App Platform, so they keep working while the public hosts are behind the maintenance page.
+  api_internal_url  = "http://api:3001"
+  auth_internal_url = "http://auth:3003"
+  web_internal_url  = "http://web:3000"
+  # Auth sends back-channel logout and security-event deliveries to the registered public origins;
+  # each public origin is mapped to its component's internal address (public=internal pairs).
+  # Account joins only when account_enabled is true.
+  delivery_origin_overrides = join(",", concat(
+    [
+      "${local.web_origin}=${local.web_internal_url}",
+      "${local.api_public_url}=${local.api_internal_url}",
+    ],
+    var.account_enabled ? ["${local.account_public_origin}=http://account:3040"] : [],
+  ))
 }
 
 resource "random_password" "better_auth_secret" {
@@ -206,7 +222,7 @@ locals {
       # The NEXT_PUBLIC_* env entries below now act as RUN_TIME values.
       http_port     = 3000
       instance_size = "professional-xs"
-      # One instance: each web instance keeps its own page cache and a purge reaches only one
+      # Instance count comes from web_instance_count: each web instance keeps its own page cache and a purge reaches only one
       # (docs/runbooks/public-page-cache.md in the monorepo).
       instance_count    = var.web_instance_count
       health_check_path = "/api/health"
@@ -221,7 +237,7 @@ locals {
         { key = "NEXT_PUBLIC_GTM_ID", value = var.next_public_gtm_id, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_GA4_MEASUREMENT_ID", value = var.next_public_ga4_measurement_id, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_MARKETING_ATTRIBUTION_ENABLED", value = var.next_public_marketing_attribution_enabled, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "INTERNAL_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "INTERNAL_API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "PLATFORM_CATALOG_LEGAL_ENTITY_ID", value = "30000000-0000-4000-9000-000000000001", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NEXT_PUBLIC_WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_COOKIE_DOMAIN", value = local.cookie_domain, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -380,10 +396,10 @@ locals {
           { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
           { key = "APP_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
           { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
-          { key = "API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
           # Read by the release build only; remove with JWKS_URL after the cutover.
           { key = "OIDC_ISSUER", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
-          { key = "JWKS_URL", value = "${local.oidc_issuer_url}/.well-known/jwks.json", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "JWKS_URL", value = "${local.auth_internal_url}/.well-known/jwks.json", type = "GENERAL", scope = "RUN_TIME" },
           { key = "CORS_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
           { key = "LEGACY_WS_COOKIE_RELAY", value = "false", type = "GENERAL", scope = "RUN_TIME" },
         ],
@@ -457,7 +473,7 @@ locals {
         { key = "BREVO_LIST_ID", value = var.brevo_list_id, type = "GENERAL", scope = "RUN_TIME" },
         { key = "CRON_INTERNAL_SECRET", value = var.cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "API_INTERNAL_BASE_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SGTM_ENDPOINT_URL", value = local.sgtm_endpoint_url, type = "GENERAL", scope = "RUN_TIME" },

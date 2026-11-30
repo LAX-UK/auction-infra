@@ -71,6 +71,19 @@ module "atg_white_label" {
   enabled                = var.atg_white_label_enabled
 }
 
+# Planned-maintenance page for the cutover window (off by default). Staff on the allow-list reach
+# the origin; everyone else gets a branded 503 that links to LAX Auctions. auctions.lax.bid is not
+# listed and keeps serving the live sale.
+module "maintenance" {
+  source      = "../../modules/maintenance-page"
+  account_id  = var.cloudflare_account_id
+  zone_id     = module.cloudflare_domain.zone_id
+  hosts       = ["lax.bid", "api.lax.bid", "auth.lax.bid", "ws.lax.bid", "account.lax.bid"]
+  enabled     = var.maintenance_enabled
+  allowed_ips = var.maintenance_allowed_ips
+  back_by     = var.maintenance_back_by
+}
+
 module "media" {
   source               = "../../modules/digitalocean-spaces"
   bucket_name          = "lax-media"

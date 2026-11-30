@@ -128,10 +128,10 @@ locals {
   }
   email_from_by_product = trimspace(var.email_from_by_product) != "" ? var.email_from_by_product : jsonencode(local.default_email_from_by_product)
 
-  # Bid and Shop reach each other and Identity by the addresses their neighbours already use.
-  bid_api_internal_url  = local.api_public_url
+  # Bid, Shop and Identity reach each other by internal component addresses.
+  bid_api_internal_url  = local.api_internal_url
   shop_api_internal_url = "http://shop-api:3011"
-  identity_internal_url = local.oidc_issuer_url
+  identity_internal_url = local.auth_internal_url
 
   # Environment added to each component.
   feature_env = {

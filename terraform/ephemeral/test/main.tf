@@ -11,7 +11,11 @@ locals {
   api_public_url       = "https://test-api.lax.bid"
   web_origin           = "https://test.lax.bid"
   ws_public_url        = "wss://test-ws.lax.bid"
-  media_public_url     = "https://lax-media.lon1.cdn.digitaloceanspaces.com"
+  # Server-to-server addresses inside the app: component name and its http_port. They never leave
+  # App Platform, so they keep working while the public hosts are behind the maintenance page.
+  api_internal_url  = "http://api:3001"
+  auth_internal_url = "http://auth:3003"
+  media_public_url  = "https://lax-media.lon1.cdn.digitaloceanspaces.com"
   cloudflare_proxy_cidrs = join(",", [
     "173.245.48.0/20",
     "103.21.244.0/22",
@@ -339,7 +343,8 @@ locals {
         { key = "NEXT_PUBLIC_WS_URL", value = local.ws_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_MEDIA_BASE_URL", value = local.media_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_ENGLISH_ONLY_AUCTIONS", value = "true", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "INTERNAL_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "INTERNAL_API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "NEXT_PUBLIC_TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "CSP_ENFORCE", value = var.csp_enforce, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_CSP_REPORT_URI", value = var.next_public_csp_report_uri, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
@@ -370,6 +375,7 @@ locals {
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_MACHINE_CLIENT_ID", value = "auth-service", type = "GENERAL", scope = "RUN_TIME" },
         { key = "IDENTITY_MACHINE_CLIENT_SECRET", value = random_password.identity_machine_secret.result, type = "SECRET", scope = "RUN_TIME" },
@@ -461,7 +467,7 @@ locals {
         # send-reset-password / databaseHooks.user.create.after hooks via IEmailService.enqueue().
         { key = "DATABASE_POOL_MAX", value = "3", type = "GENERAL", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
-        { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "API_INTERNAL_BASE_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         # Account deletion asks LAX Shop for blockers (open orders, unpaid payouts) before it proceeds.
         { key = "SHOP_API_INTERNAL_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         # Products account deletion asks before it starts or completes; required in production mode.
@@ -519,7 +525,7 @@ locals {
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_POOL_MAX", value = "2", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_ID", value = "lax-shop-web", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_shop_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.shop}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
@@ -552,7 +558,7 @@ locals {
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_POOL_MAX", value = "2", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_ID", value = "lax-art-web", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET", value = random_password.oidc_art_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "OIDC_REDIRECT_URI", value = "https://${local.domain.art}/auth/callback", type = "GENERAL", scope = "RUN_TIME" },
@@ -589,6 +595,7 @@ locals {
         { key = "SHOP_STOREFRONT_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_API_BFF_TOKEN", value = random_password.shop_api_bff_token.result, type = "SECRET", scope = "RUN_TIME" },
         # Verifies the identity service's machine token on the internal deletion-eligibility route.
@@ -647,10 +654,10 @@ locals {
       primary_domain                     = true
       env = concat([
         # The staff product switcher asks Bid which tools the signed-in person may open.
-        { key = "BID_API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "BID_API_INTERNAL_BASE_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_ID", value = "lax-shop-admin", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_SHOP_ADMIN", value = random_password.oidc_shop_admin_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "SHOP_API_BASE_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
@@ -681,7 +688,7 @@ locals {
       env = concat([
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "OIDC_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_ID", value = "lax-account-web", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = random_password.oidc_account_web_secret.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = "https://${local.domain.account}", type = "GENERAL", scope = "RUN_TIME" },
@@ -689,7 +696,7 @@ locals {
         { key = "LAX_SHOP_PUBLIC_URL", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ART_PUBLIC_URL", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
         # Read-only portfolio: Account exchanges for lax.portfolio.read tokens and reads each product.
-        { key = "LAX_BID_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_SHOP_API_URL", value = "http://shop-api:3011", type = "GENERAL", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = random_id.account_session_encryption_key.b64_url, type = "SECRET", scope = "RUN_TIME" },
@@ -776,10 +783,11 @@ locals {
           { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
           { key = "APP_ENV", value = "test", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
           { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
-          { key = "API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
           # ws reads OIDC_ISSUER_URL and refuses to start in production without it.
           { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
-          { key = "JWKS_URL", value = "${local.oidc_issuer_url}/.well-known/jwks.json", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "JWKS_URL", value = "${local.auth_internal_url}/.well-known/jwks.json", type = "GENERAL", scope = "RUN_TIME" },
           { key = "CORS_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
           { key = "LEGACY_WS_COOKIE_RELAY", value = "false", type = "GENERAL", scope = "RUN_TIME" },
         ],
@@ -857,7 +865,7 @@ locals {
           { key = "MARKETING_CONTACT_SYNC_PROVIDER", value = "none", type = "GENERAL", scope = "RUN_TIME" },
           { key = "CRON_INTERNAL_SECRET", value = local.effective_cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
           { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },
-          { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "API_INTERNAL_BASE_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
           { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
           { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
           { key = "ATG_SYNC_ENABLED", value = var.atg_sync_enabled, type = "GENERAL", scope = "RUN_TIME" },

@@ -50,6 +50,20 @@ jobs:
           set -euo pipefail
           terraform fmt -check account-component.tftest.hcl cutover_settings.tf subject_exports.tf ../../modules/digitalocean-app/outputs.tf
           terraform test -filter=account-component.tftest.hcl
+      - name: Internal service URL contract
+        if: matrix.env == 'test'
+        working-directory: terraform/ephemeral/test
+        run: |
+          set -euo pipefail
+          terraform fmt -check internal-service-urls.tftest.hcl ../../modules/stack-source/main.tf
+          terraform test -filter=internal-service-urls.tftest.hcl
+      - name: Internal service URL contract (prod)
+        if: matrix.env == 'prod'
+        working-directory: terraform/ephemeral/prod
+        run: |
+          set -euo pipefail
+          terraform fmt -check internal-service-urls.tftest.hcl
+          terraform test -filter=internal-service-urls.tftest.hcl
 
   atg-white-label:
     runs-on: ubuntu-latest
@@ -79,3 +93,33 @@ jobs:
           terraform fmt -check main.tf variables.tf
           terraform init -backend=false -input=false
           terraform validate
+
+  maintenance-page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Maintenance Worker tests
+        working-directory: workers/maintenance-page
+        run: node --test
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Maintenance page module contract
+        working-directory: terraform/modules/maintenance-page
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+      - name: Persistent test maintenance contract
+        working-directory: terraform/persistent/test
+        run: |
+          set -euo pipefail
+          terraform fmt -check main.tf variables.tf outputs.tf maintenance.tftest.hcl
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test

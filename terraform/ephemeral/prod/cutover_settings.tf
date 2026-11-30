@@ -41,6 +41,7 @@ locals {
       { key = "API_SSR_CLIENT_IP_TOKEN", value = var.api_ssr_client_ip_token, type = "SECRET", scope = "RUN_TIME" },
       # Bid's sign-in client (BFF): apps/web/src/lib/bff/config.server.ts.
       { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
       { key = "NEXT_PUBLIC_SITE_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
       { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = var.oidc_client_secret_lax_bid_web, type = "SECRET", scope = "RUN_TIME" },
       { key = "BID_BFF_SESSION_ENCRYPTION_KEY", value = var.bid_bff_session_encryption_key, type = "SECRET", scope = "RUN_TIME" },
@@ -58,6 +59,8 @@ locals {
     ], local.web_revalidate_receiver_env)
 
     api = concat([
+      # Discovery and token calls go to auth's internal address; tokens still carry the public issuer.
+      { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
       { key = "API_SSR_CLIENT_IP_TOKEN", value = var.api_ssr_client_ip_token, type = "SECRET", scope = "RUN_TIME" },
       { key = "API_TRUSTED_PROXY_CIDRS", value = var.api_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
       { key = "API_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
@@ -81,7 +84,9 @@ locals {
     auth = [
       # Auth sends its verification and reset emails through the API; the localhost default is
       # refused in production (apps/auth/src/env.ts).
-      { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "API_INTERNAL_BASE_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
+      # Logout and security-event deliveries reach web, api and Account by internal address.
+      { key = "IDENTITY_DELIVERY_ORIGIN_OVERRIDES", value = local.delivery_origin_overrides, type = "GENERAL", scope = "RUN_TIME" },
       { key = "LAX_ART_ORIGIN", value = "https://${local.domain.art}", type = "GENERAL", scope = "RUN_TIME" },
       { key = "LAX_ACCOUNT_ORIGIN", value = local.account_origin, type = "GENERAL", scope = "RUN_TIME" },
       { key = "IDENTITY_MACHINE_CLIENT_ID", value = local.identity_machine_client_id, type = "GENERAL", scope = "RUN_TIME" },
@@ -104,6 +109,7 @@ locals {
     ws = [
       # The renamed issuer setting; ws refuses to start in production without it (apps/ws/src/env.ts).
       { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
     ]
 
     worker = concat([
@@ -112,7 +118,7 @@ locals {
       # (always) and Bid only: Shop's API is not in this stack, so no SHOP_API_INTERNAL_BASE_URL.
       # Bid's address is the worker's API_INTERNAL_BASE_URL (main.tf).
       { key = "SUBJECT_EXPORT_PRODUCTS", value = "bid", type = "GENERAL", scope = "RUN_TIME" },
-      { key = "IDENTITY_INTERNAL_BASE_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+      { key = "IDENTITY_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_MACHINE_CLIENT_ID", value = local.subject_export_worker_id, type = "GENERAL", scope = "RUN_TIME" },
       { key = "SUBJECT_EXPORT_MACHINE_CLIENT_SECRET", value = var.subject_export_machine_client_secret, type = "SECRET", scope = "RUN_TIME" },
       { key = "IDENTITY_SUBJECT_EXPORT_CLIENT_ID", value = local.subject_export_reader_id, type = "GENERAL", scope = "RUN_TIME" },
@@ -163,12 +169,13 @@ locals {
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = local.account_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = var.oidc_client_secret_lax_account_web, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = var.lax_account_session_encryption_key, type = "SECRET", scope = "RUN_TIME" },
         { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_BID_PUBLIC_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         # Read-only portfolio: Account reads the person's Bid activity from the API.
-        { key = "LAX_BID_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "LAX_BID_API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TRUSTED_PROXY_CIDRS", value = var.account_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
       ], local.account_sentry_env)
