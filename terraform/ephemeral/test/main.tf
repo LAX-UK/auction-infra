@@ -15,7 +15,17 @@ locals {
   # App Platform, so they keep working while the public hosts are behind the maintenance page.
   api_internal_url  = "http://api:3001"
   auth_internal_url = "http://auth:3003"
-  media_public_url  = "https://lax-media.lon1.cdn.digitaloceanspaces.com"
+  # Auth sends back-channel logout and security-event deliveries to the registered public origins;
+  # each public origin is mapped to its component's internal address (public=internal pairs).
+  delivery_origin_overrides = join(",", [
+    "${local.web_origin}=http://web:3000",
+    "${local.api_public_url}=${local.api_internal_url}",
+    "https://${local.domain.account}=http://account:3040",
+    "https://${local.domain.shop}=http://shop:3020",
+    "https://${local.domain.shop_admin}=http://shop-admin:3030",
+    "https://${local.domain.art}=http://art:3050",
+  ])
+  media_public_url = "https://lax-media.lon1.cdn.digitaloceanspaces.com"
   cloudflare_proxy_cidrs = join(",", [
     "173.245.48.0/20",
     "103.21.244.0/22",
@@ -473,6 +483,7 @@ locals {
         # Products account deletion asks before it starts or completes; required in production mode.
         { key = "IDENTITY_DELETION_ELIGIBILITY_PRODUCTS", value = "bid,shop", type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "IDENTITY_DELIVERY_ORIGIN_OVERRIDES", value = local.delivery_origin_overrides, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGIN", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ADMIN_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },

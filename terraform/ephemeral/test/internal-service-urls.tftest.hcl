@@ -96,3 +96,32 @@ run "issuer_stays_public" {
     error_message = "OIDC_ISSUER_URL must stay the public issuer on every component that sets it"
   }
 }
+
+run "auth_delivery_origin_overrides_map_public_origins_to_component_addresses" {
+  module {
+    source = "../../modules/stack-source"
+  }
+
+  variables {
+    stack_dir = "."
+  }
+
+  assert {
+    condition     = length(regexall("\"IDENTITY_DELIVERY_ORIGIN_OVERRIDES\", value = local\\.delivery_origin_overrides", output.main_tf)) == 1
+    error_message = "auth must set IDENTITY_DELIVERY_ORIGIN_OVERRIDES from local.delivery_origin_overrides"
+  }
+
+  assert {
+    condition = alltrue([
+      for pair in [
+        "\\$\\{local\\.web_origin\\}=http://web:3000",
+        "\\$\\{local\\.api_public_url\\}=\\$\\{local\\.api_internal_url\\}",
+        "https://\\$\\{local\\.domain\\.account\\}=http://account:3040",
+        "https://\\$\\{local\\.domain\\.shop\\}=http://shop:3020",
+        "https://\\$\\{local\\.domain\\.shop_admin\\}=http://shop-admin:3030",
+        "https://\\$\\{local\\.domain\\.art\\}=http://art:3050",
+      ] : can(regex("\"${pair}\"", output.main_tf))
+    ])
+    error_message = "every component receiving back-channel logout or security events must map its public origin to its internal address and http_port"
+  }
+}
