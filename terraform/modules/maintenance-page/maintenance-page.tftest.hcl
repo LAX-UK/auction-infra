@@ -35,7 +35,8 @@ run "on_covers_every_host" {
     condition = (
       cloudflare_workers_script.maintenance[0].module == true &&
       strcontains(cloudflare_workers_script.maintenance[0].content, "ALLOWED_IPS") &&
-      one([for binding in cloudflare_workers_script.maintenance[0].plain_text_binding : binding.text if binding.name == "ALLOWED_IPS"]) == "198.51.100.7,2001:db8::/48"
+      nonsensitive(one([for binding in cloudflare_workers_script.maintenance[0].secret_text_binding : binding.text if binding.name == "ALLOWED_IPS"]) == "198.51.100.7,2001:db8::/48") &&
+      length([for binding in cloudflare_workers_script.maintenance[0].plain_text_binding : binding if binding.name == "ALLOWED_IPS"]) == 0
     )
     error_message = "the Worker must receive the staff allow-list"
   }

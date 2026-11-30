@@ -28,6 +28,7 @@ variable "allowed_ips" {
   type        = list(string)
   default     = []
   description = "Staff IPv4/IPv6 addresses or CIDR ranges that bypass the maintenance page."
+  sensitive   = true
 }
 
 variable "worker_name" {
