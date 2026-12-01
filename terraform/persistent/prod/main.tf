@@ -10,6 +10,7 @@ locals {
     api                  = { name = "api", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod api App Platform hostname" }
     auth                 = { name = "auth", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod auth App Platform hostname" }
     ws                   = { name = "ws", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod ws App Platform hostname" }
+    account              = { name = "account", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod LAX Account App Platform hostname" }
     event                = { name = "event", type = "CNAME", value = local.app_hostname, proxied = true, comment = "lax prod opening-event RSVP landing (event.lax.bid)" }
     gtm                  = { name = "gtm", type = "CNAME", value = "eum.stape.io", proxied = false, comment = "lax prod sGTM via Stape (DNS-only; Stape terminates TLS on eum.stape.io)" }
     media                = { name = "media", type = "CNAME", value = local.media_cdn, proxied = false, comment = "lax prod media CDN (legacy - app uses CDN URL directly)" }

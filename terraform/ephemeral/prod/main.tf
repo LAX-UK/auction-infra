@@ -4,7 +4,7 @@ locals {
   app_platform_region  = "lon"
   redis_region         = "lon1"
   cookie_domain        = ".lax.bid"
-  cors_allowed_origins = "https://lax.bid,https://api.lax.bid,https://auth.lax.bid,https://ws.lax.bid,https://event.lax.bid"
+  cors_allowed_origins = "https://lax.bid,https://api.lax.bid,https://auth.lax.bid,https://ws.lax.bid,https://event.lax.bid,https://account.lax.bid"
   oidc_issuer_url      = "https://auth.lax.bid"
   api_public_url       = "https://api.lax.bid"
   web_origin           = "https://lax.bid"
@@ -38,11 +38,16 @@ locals {
   ])
 
   domain = {
-    web        = "lax.bid"
-    api        = "api.lax.bid"
-    auth       = "auth.lax.bid"
-    shop       = "shop.lax.bid"
-    shop_admin = "shop-admin.lax.bid"
+    web  = "lax.bid"
+    api  = "api.lax.bid"
+    auth = "auth.lax.bid"
+    # LAX Shop and lax.art hosts, as registered for their sign-in clients
+    # (packages/identity-contracts/src/clients.ts in the monorepo). Those apps are not part of this
+    # stack; auth must still name them, because it refuses localhost defaults in production.
+    shop       = "shop.lax.art"
+    shop_admin = "admin.shop.lax.art"
+    art        = "www.thelax.art"
+    account    = "account.lax.bid"
     ws         = "ws.lax.bid"
     event      = "event.lax.bid"
     media      = "media.lax.bid"
@@ -51,8 +56,25 @@ locals {
 
   sgtm_endpoint_url = "https://${local.domain.gtm}"
 
-  # LAX Account is not an app in this stack; its public origin is used in alert email links.
-  account_public_origin = "https://account.lax.bid"
+  # LAX Account's public origin, used in alert email links (and served by the account component
+  # once account_enabled is true).
+  account_public_origin = "https://${local.domain.account}"
+
+  # Server-to-server addresses inside the app: component name and its http_port. They never leave
+  # App Platform, so they keep working while the public hosts are behind the maintenance page.
+  api_internal_url  = "http://api:3001"
+  auth_internal_url = "http://auth:3003"
+  web_internal_url  = "http://web:3000"
+  # Auth sends back-channel logout and security-event deliveries to the registered public origins;
+  # each public origin is mapped to its component's internal address (public=internal pairs).
+  # Account joins only when account_enabled is true.
+  delivery_origin_overrides = join(",", concat(
+    [
+      "${local.web_origin}=${local.web_internal_url}",
+      "${local.api_public_url}=${local.api_internal_url}",
+    ],
+    var.account_enabled ? ["${local.account_public_origin}=http://account:3040"] : [],
+  ))
 }
 
 resource "random_password" "better_auth_secret" {
@@ -189,7 +211,7 @@ locals {
     item if !contains(["SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
   ]
 
-  components = [
+  components = concat([
     {
       name            = "web"
       kind            = "service"
@@ -198,9 +220,11 @@ locals {
       # web is prebuilt in CI (build args from web-build/prod.env) and pushed
       # to DOCR, so it inherits var.app_deploy_source like the other components.
       # The NEXT_PUBLIC_* env entries below now act as RUN_TIME values.
-      http_port         = 3000
-      instance_size     = "professional-xs"
-      instance_count    = 2
+      http_port     = 3000
+      instance_size = "professional-xs"
+      # Instance count comes from web_instance_count: each web instance keeps its own page cache and a purge reaches only one
+      # (docs/runbooks/public-page-cache.md in the monorepo).
+      instance_count    = var.web_instance_count
       health_check_path = "/api/health"
       domain            = local.domain.web
       primary_domain    = true
@@ -213,14 +237,14 @@ locals {
         { key = "NEXT_PUBLIC_GTM_ID", value = var.next_public_gtm_id, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_GA4_MEASUREMENT_ID", value = var.next_public_ga4_measurement_id, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_MARKETING_ATTRIBUTION_ENABLED", value = var.next_public_marketing_attribution_enabled, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "INTERNAL_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "INTERNAL_API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "PLATFORM_CATALOG_LEGAL_ENTITY_ID", value = "30000000-0000-4000-9000-000000000001", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NEXT_PUBLIC_WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_COOKIE_DOMAIN", value = local.cookie_domain, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "CSP_ENFORCE", value = var.csp_enforce, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_CSP_REPORT_URI", value = var.next_public_csp_report_uri, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" }
-      ])
+      ], local.cutover_env.web)
     },
     {
       name              = "api"
@@ -304,19 +328,22 @@ locals {
         { key = "META_CAPI_TEST_EVENT_CODE", value = var.meta_capi_test_event_code, type = "SECRET", scope = "RUN_TIME" },
         { key = "GA4_MEASUREMENT_ID", value = var.ga4_measurement_id, type = "GENERAL", scope = "RUN_TIME" },
         { key = "MARKETING_ATTRIBUTION_ENABLED", value = var.marketing_attribution_enabled, type = "GENERAL", scope = "RUN_TIME" }
-      ])
+      ], local.cutover_env.api)
     },
     {
-      name              = "auth"
-      kind              = "service"
-      source_dir        = "/"
-      dockerfile_path   = "apps/auth/Dockerfile"
-      http_port         = 3003
-      instance_size     = "professional-xs"
-      instance_count    = 2
-      health_check_path = "/health/live"
-      domain            = local.domain.auth
-      primary_domain    = false
+      name            = "auth"
+      kind            = "service"
+      source_dir      = "/"
+      dockerfile_path = "apps/auth/Dockerfile"
+      http_port       = 3003
+      instance_size   = "professional-xs"
+      instance_count  = 2
+      # Admitted on readiness, with test's delay and period for auth.
+      health_check_path                  = "/health/ready"
+      health_check_initial_delay_seconds = 45
+      health_check_period_seconds        = 15
+      domain                             = local.domain.auth
+      primary_domain                     = false
       env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
         { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
@@ -331,10 +358,12 @@ locals {
         { key = "SHOP_ADMIN_ORIGIN", value = "https://${local.domain.shop_admin}", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGINS", value = local.cors_allowed_origins, type = "GENERAL", scope = "RUN_TIME" },
-        # App Platform connects through private 10.x ingress addresses. Trust only that boundary
-        # so the issuer can use DigitalOcean's forwarded client chain for shared rate-limit keys.
-        { key = "AUTH_TRUSTED_PROXY_CIDRS", value = "10.0.0.0/8", type = "GENERAL", scope = "RUN_TIME" },
+        # The platform ingress range only, never Cloudflare's alone (see auth_trusted_proxy_cidrs).
+        { key = "AUTH_TRUSTED_PROXY_CIDRS", value = var.auth_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
+        # Products account deletion asks before it starts or completes. Bid only: LAX Shop's API is
+        # not in this stack, and a listed product that cannot be reached blocks every deletion.
+        { key = "IDENTITY_DELETION_ELIGIBILITY_PRODUCTS", value = "bid", type = "GENERAL", scope = "RUN_TIME" },
         { key = "APPLE_DOMAIN_ASSOCIATION", value = var.apple_domain_association, type = "SECRET", scope = "RUN_TIME" },
         { key = "REQUIRE_EMAIL_VERIFICATION", value = var.require_email_verification, type = "GENERAL", scope = "RUN_TIME" },
         { key = "AUTH_DEK_KEY", value = var.auth_dek_key, type = "SECRET", scope = "RUN_TIME" },
@@ -349,7 +378,7 @@ locals {
         { key = "ATG_SSO_RETURN_HOSTS", value = var.atg_sso_return_hosts, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TURNSTILE_SITE_KEY", value = var.turnstile_site_key, type = "GENERAL", scope = "RUN_TIME" },
         { key = "TURNSTILE_SECRET_KEY", value = var.turnstile_secret_key, type = "SECRET", scope = "RUN_TIME" }
-      ])
+      ], local.cutover_env.auth)
     },
     {
       name              = "ws"
@@ -367,13 +396,15 @@ locals {
           { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
           { key = "APP_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
           { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
-          { key = "API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+          { key = "API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
+          # Read by the release build only; remove with JWKS_URL after the cutover.
           { key = "OIDC_ISSUER", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
-          { key = "JWKS_URL", value = "${local.oidc_issuer_url}/.well-known/jwks.json", type = "GENERAL", scope = "RUN_TIME" },
+          { key = "JWKS_URL", value = "${local.auth_internal_url}/.well-known/jwks.json", type = "GENERAL", scope = "RUN_TIME" },
           { key = "CORS_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
           { key = "LEGACY_WS_COOKIE_RELAY", value = "false", type = "GENERAL", scope = "RUN_TIME" },
         ],
         local.sentry_env_for["ws"],
+        local.cutover_env.ws,
       )
     },
     {
@@ -442,7 +473,7 @@ locals {
         { key = "BREVO_LIST_ID", value = var.brevo_list_id, type = "GENERAL", scope = "RUN_TIME" },
         { key = "CRON_INTERNAL_SECRET", value = var.cron_internal_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "ADMIN_EMAIL_ADDRESS", value = var.admin_email_address, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "API_INTERNAL_BASE_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "API_INTERNAL_BASE_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SGTM_ENDPOINT_URL", value = local.sgtm_endpoint_url, type = "GENERAL", scope = "RUN_TIME" },
@@ -461,7 +492,7 @@ locals {
         { key = "ATG_INCREMENT_SET_ID", value = var.atg_increment_set_id, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_DEFAULT_CATEGORY", value = var.atg_default_category, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_LISTING_PRIVATE", value = var.atg_listing_private, type = "GENERAL", scope = "RUN_TIME" }
-      ])
+      ], local.cutover_env.worker)
     },
     {
       name            = "migrate"
@@ -471,15 +502,15 @@ locals {
       run_command     = "node packages/db/dist/migrate-prod.js"
       instance_size   = "professional-xs"
       instance_count  = 1
-      env = [
+      env = concat([
         { key = "DATABASE_URL_OWNER", value = module.postgres.owner_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "AUTH_APP_DB_PASSWORD", value = random_password.auth_app.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_APP_DB_PASSWORD", value = random_password.api_app.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "WORKER_APP_DB_PASSWORD", value = random_password.worker_app.result, type = "SECRET", scope = "RUN_TIME" }
-      ]
+      ], local.cutover_env.migrate)
     }
-  ]
+  ], local.account_components)
 }
 
 module "app" {
@@ -509,12 +540,14 @@ module "monitoring" {
   alert_email         = var.ops_alert_email
   postgres_cluster_id = module.postgres.id
   redis_cluster_id    = module.redis.id
-  uptime_targets = {
+  uptime_targets = merge({
     web   = "https://${local.domain.web}/"
     api   = "https://${local.domain.api}/health/live"
     auth  = "https://${local.domain.auth}/health/live"
     ws    = "https://${local.domain.ws}/health/live"
     event = "https://${local.domain.event}/"
     gtm   = "https://${local.domain.gtm}/healthy"
-  }
+    }, var.account_enabled ? {
+    account = "https://${local.domain.account}/health/live"
+  } : {})
 }

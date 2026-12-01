@@ -36,10 +36,15 @@ terraform {
     }
   }
 }
-resource "digitalocean_monitor_alert" "postgres_cpu" {
-  count = var.alert_email != "" ? 1 : 0
+locals {
+  # One address or a comma-separated list; blanks are ignored.
+  alert_emails = [for e in split(",", var.alert_email) : trimspace(e) if trimspace(e) != ""]
+}
 
-  alerts { email = [var.alert_email] }
+resource "digitalocean_monitor_alert" "postgres_cpu" {
+  count = length(local.alert_emails) > 0 ? 1 : 0
+
+  alerts { email = local.alert_emails }
   window      = "5m"
   type        = "v1/dbaas/alerts/cpu_alerts"
   compare     = "GreaterThan"
@@ -50,9 +55,9 @@ resource "digitalocean_monitor_alert" "postgres_cpu" {
 }
 
 resource "digitalocean_monitor_alert" "redis_memory" {
-  count = var.alert_email != "" ? 1 : 0
+  count = length(local.alert_emails) > 0 ? 1 : 0
 
-  alerts { email = [var.alert_email] }
+  alerts { email = local.alert_emails }
   window      = "5m"
   type        = "v1/dbaas/alerts/memory_utilization_alerts"
   compare     = "GreaterThan"
@@ -72,7 +77,7 @@ resource "digitalocean_uptime_check" "target" {
 }
 
 resource "digitalocean_uptime_alert" "target" {
-  for_each = var.alert_email != "" ? digitalocean_uptime_check.target : {}
+  for_each = length(local.alert_emails) > 0 ? digitalocean_uptime_check.target : {}
 
   name       = "lax-${var.environment}-${each.key}-down"
   check_id   = each.value.id
@@ -80,5 +85,5 @@ resource "digitalocean_uptime_alert" "target" {
   period     = "5m"
   comparison = "greater_than"
   threshold  = 0
-  notifications { email = [var.alert_email] }
+  notifications { email = local.alert_emails }
 }
