@@ -4,7 +4,7 @@ variable "environment" {
 variable "alert_email" {
   type        = string
   default     = ""
-  description = "DigitalOcean account–verified address for monitor and uptime alerts. Leave empty to skip alert resources (checks are still created)."
+  description = "DigitalOcean team address, or a comma-separated list, for monitor and uptime alerts. Each must be a verified member of the DigitalOcean team. Leave empty to skip alert resources (checks are still created)."
 }
 variable "postgres_cluster_id" {
   type = string
