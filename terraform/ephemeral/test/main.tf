@@ -968,7 +968,7 @@ module "monitoring" {
   redis_cluster_id    = module.redis.id
   depends_on          = [module.app]
   uptime_targets = {
-    web        = "https://${local.domain.web}/"
+    web        = "https://${local.domain.web}/api/health"
     api        = "https://${local.domain.api}/health/live"
     auth       = "https://${local.domain.auth}/health/live"
     shop       = "https://${local.domain.shop}/health/ready"
