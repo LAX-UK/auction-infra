@@ -541,7 +541,7 @@ module "monitoring" {
   postgres_cluster_id = module.postgres.id
   redis_cluster_id    = module.redis.id
   uptime_targets = merge({
-    web   = "https://${local.domain.web}/"
+    web   = "https://${local.domain.web}/api/health"
     api   = "https://${local.domain.api}/health/live"
     auth  = "https://${local.domain.auth}/health/live"
     ws    = "https://${local.domain.ws}/health/live"
