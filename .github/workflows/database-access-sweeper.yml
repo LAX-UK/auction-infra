@@ -1,0 +1,45 @@
+name: Database access sweeper
+
+# Checks the trusted sources of each managed database cluster every 30 minutes.
+# Report mode (the default) only opens or updates issues labelled db-access.
+# Enforce mode removes stale address rules; it is off unless the repository
+# variable DB_ACCESS_SWEEPER_MODE is set to "enforce".
+#
+# This runs in the private infra repo on purpose: the log lists addresses and
+# rule details, which must not appear in public Actions logs.
+#
+# Cost: a run bills at least one Actions minute, so 48 runs a day is about
+# 1,440 minutes a month on the private repo (the Team plan includes 3,000).
+# Until DIGITALOCEAN_DB_ACCESS_TOKEN exists each run ends within seconds after
+# a notice; disable the workflow in the Actions tab to stop the minutes.
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: database-access-sweeper
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sweep trusted sources
+        env:
+          DIGITALOCEAN_DB_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_DB_ACCESS_TOKEN }}
+          DB_ACCESS_CLUSTERS: ${{ vars.DB_ACCESS_CLUSTERS }}
+          DB_ACCESS_SWEEPER_MODE: ${{ vars.DB_ACCESS_SWEEPER_MODE }}
+          DB_ACCESS_STALE_AFTER_HOURS: ${{ vars.DB_ACCESS_STALE_AFTER_HOURS }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/db-access-sweeper/main.mjs

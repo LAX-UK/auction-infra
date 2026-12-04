@@ -1,0 +1,45 @@
+name: Database access tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sweeper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Sweeper unit tests
+        working-directory: tools/db-access-sweeper
+        run: node --test
+
+  db-access-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shellcheck
+        run: shellcheck scripts/db-access scripts/db-access.test.sh
+      - name: Script tests (fake doctl, curl and gh)
+        run: bash scripts/db-access.test.sh
+
+  workflow-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Actionlint
+        run: |
+          set -euo pipefail
+          version=1.7.12
+          curl -sSLf "https://github.com/rhysd/actionlint/releases/download/v${version}/actionlint_${version}_linux_amd64.tar.gz" | tar -xz actionlint
+          ./actionlint
