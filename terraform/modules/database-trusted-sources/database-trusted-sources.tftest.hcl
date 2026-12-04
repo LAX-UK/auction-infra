@@ -60,7 +60,7 @@ run "bootstrap_address_is_added_at_creation" {
   }
 }
 
-run "app_id_change_forces_replacement_and_rules_are_not_diffed" {
+run "replace_trigger_carries_the_app_id" {
   command = plan
 
   variables {
