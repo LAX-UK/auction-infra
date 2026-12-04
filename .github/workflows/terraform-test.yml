@@ -94,6 +94,28 @@ jobs:
           terraform init -backend=false -input=false
           terraform validate
 
+  database-trusted-sources:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: Database trusted sources module contract
+        working-directory: terraform/modules/database-trusted-sources
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+          terraform test
+      - name: Cluster modules declare no firewall
+        run: |
+          if grep -rn "digitalocean_database_firewall\|allowed_sources" terraform/modules/postgres-cluster terraform/modules/redis-cluster; then
+            echo "cluster modules must not declare a firewall" >&2
+            exit 1
+          fi
+
   maintenance-page:
     runs-on: ubuntu-latest
     steps:

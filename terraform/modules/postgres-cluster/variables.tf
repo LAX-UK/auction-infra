@@ -20,7 +20,3 @@ variable "postgres_version" {
   type    = string
   default = "16"
 }
-variable "allowed_sources" {
-  type    = list(string)
-  default = []
-}

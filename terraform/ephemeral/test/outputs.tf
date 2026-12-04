@@ -72,3 +72,17 @@ output "oidc_art_web_client_secret" {
   value     = random_password.oidc_art_web_secret.result
   sensitive = true
 }
+
+output "postgres_cluster_id" {
+  value = module.postgres.id
+}
+output "redis_cluster_id" {
+  value = module.redis.id
+}
+# What each cluster's firewall will hold once database-trusted-sources is wired on: the app only.
+output "standing_trusted_sources" {
+  value = {
+    postgres = [{ type = "app", value = module.app.id }]
+    redis    = [{ type = "app", value = module.app.id }]
+  }
+}

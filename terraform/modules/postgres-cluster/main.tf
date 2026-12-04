@@ -53,18 +53,6 @@ resource "digitalocean_database_db" "auction" {
   name       = var.database_name
 }
 
-resource "digitalocean_database_firewall" "this" {
-  count      = length(var.allowed_sources) > 0 ? 1 : 0
-  cluster_id = digitalocean_database_cluster.this.id
-  dynamic "rule" {
-    for_each = var.allowed_sources
-    content {
-      type  = "app"
-      value = rule.value
-    }
-  }
-}
-
 # DO Managed Postgres terminates TLS with a private CA. Newer pg/pg-connection-string
 # treat sslmode=require as verify-full, so apps must trust this CA explicitly.
 data "digitalocean_database_ca" "this" {

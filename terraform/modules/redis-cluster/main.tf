@@ -48,15 +48,3 @@ resource "digitalocean_database_cluster" "this" {
   eviction_policy = var.eviction_policy
   tags            = local.tags
 }
-
-resource "digitalocean_database_firewall" "this" {
-  count      = length(var.allowed_sources) > 0 ? 1 : 0
-  cluster_id = digitalocean_database_cluster.this.id
-  dynamic "rule" {
-    for_each = var.allowed_sources
-    content {
-      type  = "app"
-      value = rule.value
-    }
-  }
-}
