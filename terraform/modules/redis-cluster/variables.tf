@@ -24,11 +24,6 @@ variable "engine_version" {
   default     = "8"
   description = "Major engine version; see DO /v2/databases/options (Valkey is currently v8)."
 }
-variable "allowed_sources" {
-  type    = list(string)
-  default = []
-}
-
 variable "eviction_policy" {
   type        = string
   default     = null

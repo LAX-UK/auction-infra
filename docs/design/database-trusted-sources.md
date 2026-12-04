@@ -246,6 +246,7 @@ The API has only `GET` and `PUT` of the whole set. `doctl databases firewalls ap
 | Someone adds a standing `ip_addr` rule by hand | Sweeper treats it as temporary | Removed at 3 hours, with an alert naming it |
 | App recreated while the cluster stays | Rule names the old app ID; the new app is refused | Terraform's replace trigger rewrites the rule in the same apply; the sweeper restores the app rule from the `app_id` output within 30 minutes as a backstop |
 | Two runs share one public address | One run's close removes the other's rule | Unlikely on GitHub-hosted runners; the other run fails with "connection refused" and is re-run |
+| Firewall replaced because the app id changed | Replacement is destroy then create, so the rule set is empty (cluster open) for the whole app recreation, which takes minutes. If the app create fails it stays open until re-applied. Temporary rules of running jobs are dropped | Jobs fail and are re-run. An app recreation on prod is an owner-approved event; re-apply at once if the app create fails |
 
 ### 5.4 Options considered and rejected
 
