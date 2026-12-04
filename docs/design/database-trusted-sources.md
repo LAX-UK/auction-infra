@@ -29,7 +29,7 @@ Each decision gives the recommended option (**bold**), the reason, and the alter
 |---|---|---|---|---|
 | D1 | Standing trusted source on every cluster | **One `app` rule for the environment's App Platform app, and nothing else standing** | The app is the only legitimate permanent client (section 3). `app` rules follow the app across redeploys and scaling without address bookkeeping. | Standing operator or CI addresses (the cutover plan W9a): they rot and widen access permanently. Dedicated egress IPs plus `ip_addr` rules: kept as the fallback if the `app` rule misbehaves (D4). |
 | D2 | Where the firewall resource lives in Terraform | **A new module, `modules/database-trusted-sources`, called at stack root after `module.app`. Remove the unused firewall blocks from the cluster modules** | Keeps the cluster modules free of an input that depends on the app. That avoids any dependency cycle with `module.app` (which `depends_on` `module.postgres_rbac`). One module owns one concern. The firewall is not in state today (`count = 0`), so no `moved` block is needed. | Pass `allowed_sources` into the existing modules: works, but couples the cluster modules to the app and hard-codes type `app` (postgres-cluster/main.tf:56-66, redis-cluster/main.tf:52-62). |
-| D3 | How Terraform and temporary rules coexist | **Terraform creates the firewall with the standing rules and uses `lifecycle { ignore_changes = [rule] }`. The sweeper reconciles the standing set** | The provider treats rules as one set and every write replaces all of it (section 5.2). Without `ignore_changes`, two things go wrong: any plan shows other jobs' temporary rules as drift (the Monday drift check would open an issue), and any apply deletes them mid-run. | Full Terraform ownership plus an `extra_trusted_ips` variable for the runner: the apply still removes every other concurrent job's rule, and plans always show drift. Manage the firewall outside Terraform entirely: loses declared state and the creation guarantee on a fresh `terraform-test-up`. |
+| D3 | How Terraform and temporary rules coexist | **Terraform creates the firewall with the standing rules plus the running job's own address (a `bootstrap_trusted_ips` variable that only matters at create time), then uses `lifecycle { ignore_changes = [rule] }` and a replace trigger on the app ID. The sweeper reconciles the standing set** | The provider treats rules as one set and every write replaces all of it (section 5.2). Without `ignore_changes`, two things go wrong: any plan shows other jobs' temporary rules as drift (the Monday drift check would open an issue), and any apply deletes them mid-run. The bootstrap address matters because the run that creates the firewall keeps using the database after the apply (`terraform-test-up.yml:452-453` restores JWKS and seeds); without it, that run would lock itself out. The replace trigger stops a recreated app from being shut out by a rule that names the old app ID. | Full Terraform ownership plus an `extra_trusted_ips` variable for the runner: the apply still removes every other concurrent job's rule, and plans always show drift. Manage the firewall outside Terraform entirely: loses declared state and the creation guarantee on a fresh `terraform-test-up`. |
 | D4 | Keep the app on the public hostname or move it to the VPC | **Phase 1 stays on the public hostname behind the `app` rule. Moving to the VPC is a separate later decision, tested on test first (Q5)** | Smallest change that closes the exposure. It needs no connection string changes and no app spec change. Both app specs have `vpc: null` and `egress: null` today. Whether an `app` rule also matches traffic arriving over the private path is not verified. | Move to the VPC now: needs `spec.vpc`, private URIs and new operator outputs all at once, and adds unverified behaviour to the same change. |
 | D5 | Mechanism for Terraform runs (plan, apply, drift check, test up and down) | **Now: temporary door for the run. Later: retire the `postgresql` provider from Terraform (D6) so Terraform needs no database access** | The `postgresql` provider refreshes roles and grants during plan and destroy too, not only apply. | Run Terraform inside the platform: not possible with App Platform. Bastion: see section 5.4. |
 | D6 | Database roles in Terraform | **Follow-up: move role and default-privilege management into the migrate PRE_DEPLOY job and drop `module.postgres_rbac` with `removed { lifecycle { destroy = false } }`** | The migrate job already creates the roles and sets their passwords (`migrate-roles.ts` `ensureRole` 1598-1619, called from `applyApplicationRoleGrants` 1751-1760). Terraform duplicates that work and is the only reason Terraform touches the database. | Keep it: every Terraform plan, apply and drift run keeps needing a door, including a weekly prod door for the drift check. |
@@ -37,7 +37,7 @@ Each decision gives the recommended option (**bold**), the reason, and the alter
 | D8 | Bastion host, larger runners with static IPs, self-hosted runners | **None of them** | Section 5.4. A self-hosted runner on a public repository runs code from fork pull requests. Making that runner trusted by the database would give an attacker a direct route. | — |
 | D9 | Serialising firewall writes | **Accept optimistic writes: read, write, wait, re-read to verify, retry with jitter. Never write an empty rule list. The sweeper is the backstop** | The API has only GET and PUT for the whole set, and so does `doctl ... append` and `remove` (section 5.2). GitHub concurrency groups cannot queue more than one pending run; they cancel the older pending one. A lost update needs two writes within about one second. Typical traffic is a few jobs a day. If one happens, it shows as a clear failure and the job is re-run. | Shared per-environment concurrency group across all database workflows: would cancel queued scheduled runs. A lock file in Spaces: extra moving part for a rare race. |
 | D10 | Identifying temporary rules | **Any `ip_addr` rule is temporary. Standing rules are `app` only. A rule is identified and removed by UUID, never by address** | Rules carry no labels (fields are type, value, uuid, created_at). Treating every address rule as temporary makes the sweeper rule simple and safe. | Allow standing address rules: needs an allow-list the sweeper reads, which brings back long-lived holes. |
-| D11 | Time limit for temporary rules | **Sweeper removes `ip_addr` rules older than 3 hours, runs every 30 minutes, and alerts on removal** | The longest database job is `terraform-test-up` (job timeout 130 minutes). Thirty-minute runs cost about 1,440 Actions minutes a month on the private repo; the Team plan includes 3,000. | 15-minute runs: about 2,880 minutes a month, too close to the plan limit. A DigitalOcean Function on a timer: cheaper, but adds a platform and another place to keep a token. |
+| D11 | Time limit for temporary rules | **Sweeper removes `ip_addr` rules older than 3 hours, runs every 30 minutes, and alerts on removal. Every job that opens a door sets `timeout-minutes` of 150 or less** | Only three of the database workflows set a job timeout today (`terraform-test-up` 130, `worker-task-test` 30, `sale-paddle-backfill-test` 30); the rest default to GitHub's 6 hours, which would outlive the limit. With a 150-minute cap on every adopting job, a live job's door is never swept. Thirty-minute runs cost about 1,440 Actions minutes a month on the private repo; the Team plan includes 3,000. | 15-minute runs: about 2,880 minutes a month, too close to the plan limit. A DigitalOcean Function on a timer: cheaper, but adds a platform and another place to keep a token. |
 | D12 | Where the sweeper runs and how it alerts | **Private infra repo scheduled workflow. Alerts are issues in this repo with label `db-access`, which notify watchers** | Its logs list addresses and rule details, so it must not run in the public repo, where Actions logs are public. The drift check already uses issues as its alert channel. | Email through the DigitalOcean monitor alerts: they cannot carry custom events. Running it inside the app: puts a firewall-writing token in the app, so an app compromise could open the database. |
 | D13 | DigitalOcean API token used for doors | **New custom-scoped token `DIGITALOCEAN_DB_ACCESS_TOKEN`, database read and update scopes only, one per GitHub environment, rotated every 90 days** | Least privilege. The maintenance workflows use the general `DIGITALOCEAN_TOKEN` today (its scopes were not verified here, assumed full access). DigitalOcean scopes limit actions per resource type, not per resource, so a test token can still edit the prod firewall. Environment protection (D14) and the sweeper's prod alerts cover that. | Reuse `DIGITALOCEAN_TOKEN`: too much power for a step that only edits trusted sources. OIDC federation: DigitalOcean has no GitHub OIDC token exchange as far as known (to verify). |
 | D14 | GitHub `prod` environment protection | **Add a required reviewer (owner plus one named operator) and a deployment branch policy (`main` and `release`) to `prod`. Leave `test` open** | Both environments have no protection rules and no branch policy today (checked 4 Dec). Every prod database job is dispatched by hand, so a reviewer adds little friction and stops a stray run opening a prod door. | No reviewer: any write-access account can dispatch a prod job that opens a door. |
@@ -115,7 +115,7 @@ All of these run on GitHub-hosted runners. They read connection strings from thi
 | terraform-apply-prod | dispatch | prod | prod pg | doadmin | 307 |
 | terraform-plan | dispatch, matrix test/prod × layer | both | pg on the ephemeral layer | doadmin | 197 |
 | terraform-drift-check | **cron Mon 09:00**, matrix test/prod | both | pg on the ephemeral layer | doadmin | 188 |
-| terraform-apply-test | workflow_call (from terraform-test-up) | test | test pg | doadmin; reads auth URL | 289-291 |
+| terraform-apply-test | workflow_call (from terraform-test-up) | test | test pg, before the apply: auth-at-rest and directory checks, and the migrate image run on the runner (`scripts/ci/run-test-ephemeral-predeploy-migrate.sh`) | doadmin, auth_app | 289-291, 299-311 |
 | terraform-test-up | dispatch | test | test pg (apply and checks) | doadmin | 375, 452-453 |
 | terraform-test-down | dispatch (cron disabled, line 11) | test | test pg (destroy) | doadmin | 83 |
 | auth-at-rest-maintenance-prod | dispatch | prod | prod pg | auth_app plus doadmin | 83-84 |
@@ -172,6 +172,7 @@ There are no other standing rules. The public endpoint stays, but only the app a
 | V4 | Exact custom-token scope names needed for GET and PUT firewall | Step T0 |
 | V5 | If the app later joins the VPC, does the `app` rule still match traffic over the private path? | Only if Q5 is approved; separate test |
 | V6 | Does `doctl databases firewalls append` keep IPv4 `/32` as given (no normalisation that breaks matching by value)? | Step T2 |
+| V7 | Are managed database public endpoints IPv4 only, so a runner's IPv4 address is the one the cluster sees? | Step T2 (connect from a dual-stack machine) |
 
 Fallback if V1 fails: enable `egress { type = "DEDICATED_IP" }` on the app (cost to confirm) and use `ip_addr` rules for the app's egress addresses as standing rules. D10 then needs an allow-list of those addresses in the sweeper.
 
@@ -201,21 +202,21 @@ A JavaScript action, `.github/actions/temporary-database-access`, with an `input
 
 **Main step:**
 
-1. **Discover the runner address.** Use IPv4 only (managed database endpoints are IPv4). Ask two independent echo services and require them to agree. Mask the address with `::add-mask::`.
+1. **Discover the runner address.** Use IPv4 only (managed database public endpoints are expected to be IPv4 only; to verify, V7). Ask two independent echo services and require them to agree. Mask the address with `::add-mask::`.
 2. **For each cluster:**
    1. GET the rule set.
-   2. If the set is **empty**, do nothing and log "no change needed". The cluster is not restricted yet, and adding a rule would shut out the app. This covers a fresh `terraform-test-up`, where Terraform has not created the firewall yet.
+   2. If the set is **empty**, do not write. The cluster is not restricted yet, and adding a lone address rule would shut out the app. This covers a fresh `terraform-test-up`, where Terraform has not created the firewall yet; there the run's address reaches the firewall through `bootstrap_trusted_ips` instead (D3), so the run keeps access after its own apply.
    3. If the set has no `app` rule, fail with a clear error. The app is already locked out and break-glass is needed.
    4. Otherwise append `ip_addr:<addr>` with a read-modify-write.
    5. Wait 3 seconds plus random jitter, re-read and confirm the rule is present. Retry up to 3 times.
-   6. Record the rule UUID in the action state.
+   6. Record the address and the rule UUID in the action state (not in the log).
 3. **Probe the connection** with a TCP connect to the port, retrying for up to 30 seconds. This catches propagation delay.
-4. **Log** "Temporary database access opened for this run (rule <uuid>)". Do not log the address or the cluster.
+4. **Log** exactly one line, identical in every branch: "Database access for this run is ready." Never log the address, the cluster, the rule UUID, or whether a rule was written. Public Actions logs must not reveal whether a cluster is restricted.
 
 **Post step (always runs):**
 
 1. GET the rule set.
-2. Remove the recorded UUID, plus any `ip_addr` rule with the same address that was created after the run started. That handles a re-add during a retry.
+2. Remove every `ip_addr` rule whose value is this run's address, by UUID as read in this GET. That covers the rule the main step added, a re-add during a retry, and the bootstrap rule Terraform created. If no such rule exists, or the cluster no longer exists (`terraform-test-down` destroys both), that is success.
 3. **Never PUT an empty list.** If removing would leave the set empty, skip the write and fail visibly. The sweeper also raises an issue.
 4. Re-read to confirm the removal. Retry up to 3 times.
 5. Before removing, re-check the runner address. If it changed mid-job (rare NAT change), remove both.
@@ -243,6 +244,8 @@ The API has only `GET` and `PUT` of the whole set. `doctl databases firewalls ap
 | Runner address changes mid-job | Database steps fail | Re-run. The post step removes both addresses |
 | App rule missing when a job starts | Job fails at open | Break-glass (D16); the issue explains why |
 | Someone adds a standing `ip_addr` rule by hand | Sweeper treats it as temporary | Removed at 3 hours, with an alert naming it |
+| App recreated while the cluster stays | Rule names the old app ID; the new app is refused | Terraform's replace trigger rewrites the rule in the same apply; the sweeper restores the app rule from the `app_id` output within 30 minutes as a backstop |
+| Two runs share one public address | One run's close removes the other's rule | Unlikely on GitHub-hosted runners; the other run fails with "connection refused" and is re-run |
 
 ### 5.4 Options considered and rejected
 
@@ -278,11 +281,11 @@ A workflow in this repo, `.github/workflows/database-access-sweeper.yml`, runs e
 
 **Audit trail:**
 
-- The public run log has the run URL and rule UUID.
-- The sweeper's private issues have the UUID, address and created_at.
+- The sweeper's private issues have the UUID, address and created_at of every rule it sees.
+- The sweeper links each address rule to the monorepo workflow runs that were in progress when the rule was created (the public repo's run list is readable through the API), and records the run URLs in the issue.
 - `scripts/db-access` writes the operator's name and reason into the same issue.
 
-Matching by UUID links the three. DigitalOcean's own audit of firewall changes was not checked (to verify; not relied on).
+The public run logs carry nothing about rules, by design (section 5.1). DigitalOcean's own audit of firewall changes was not checked (to verify; not relied on).
 
 **Token:** the sweeper uses the same narrow `DIGITALOCEAN_DB_ACCESS_TOKEN` scope, as a secret of this private repo.
 
@@ -322,10 +325,10 @@ Order matters: the doors must be in the workflows before any lock is applied. Al
 
 | # | Repo | PR | Depends on | IR |
 |---|---|---|---|---|
-| I-1 | private | `modules/database-trusted-sources` (validated rule objects, `ignore_changes = [rule]`, refuses an empty rule list). Remove the unused firewall blocks and `allowed_sources` from the cluster modules. Add `postgres_cluster_id`, `redis_cluster_id` and `standing_trusted_sources` outputs to both ephemeral stacks. Module not yet called. tftest with `mock_provider` covers: renders the `app` rule; rejects an empty list; rejects `0.0.0.0/0` and non-/32 `ip_addr`; rejects unknown types | — | yes |
+| I-1 | private | `modules/database-trusted-sources` (validated rule objects, `bootstrap_trusted_ips` for create time, `ignore_changes = [rule]`, replace trigger on the app ID, refuses an empty rule list). Remove the unused firewall blocks and `allowed_sources` from the cluster modules. Add `postgres_cluster_id`, `redis_cluster_id` and `standing_trusted_sources` outputs to both ephemeral stacks. Module not yet called. tftest with `mock_provider` covers: renders the `app` rule; rejects an empty list; rejects `0.0.0.0/0` and non-/32 `ip_addr`; rejects unknown types | — | yes |
 | M-1 | public | `temporary-database-access` action: pure logic in plain functions with `node --test` tests (empty set → no-op, missing app rule → fail, never PUT empty, remove by UUID only, address mismatch). Actionlint passes | — | yes |
-| M-2 | public | Adopt M-1 in the test workflows and `terraform-test-up`, `-down` and `-apply-test` (no-op while the test firewall is empty) | M-1, I-1 outputs | — |
-| M-3 | public | Adopt M-1 in the prod-capable workflows: `terraform-plan-prod`, `-apply-prod`, `terraform-plan`, `terraform-drift-check`, `auth-at-rest-maintenance-prod`, `jwks-rotate`, `jwks-restore-active`. Port to `release` | M-1 | yes |
+| M-2 | public | Adopt M-1 in the test workflows and `terraform-test-up`, `-down` and `-apply-test` (no-op while the test firewall is empty). Set `timeout-minutes` of 150 or less on every adopting job. Pass the runner address as `TF_VAR_bootstrap_trusted_ips` in Terraform runs | M-1, I-1 outputs | — |
+| M-3 | public | Adopt M-1 in the prod-capable workflows: `terraform-plan-prod`, `-apply-prod`, `terraform-plan`, `terraform-drift-check`, `auth-at-rest-maintenance-prod`, `jwks-rotate`, `jwks-restore-active`. Same timeout and bootstrap rules as M-2. Port to `release` | M-1 | yes |
 | I-2 | private | Sweeper workflow (report mode) and `scripts/db-access` with bats or shell tests on recorded JSON | I-1 | yes |
 | I-3 | private | Wire `database-trusted-sources` for **test Valkey** (`app` rule) | M-2, I-2 | — |
 | I-4 | private | Wire it for **test Postgres** | I-3 verified | — |
@@ -348,11 +351,11 @@ Rule for every step: one change, then verify, then continue. Each step has its r
 | Step | Action | Verify | Rollback |
 |---|---|---|---|
 | T0 | Create `DIGITALOCEAN_DB_ACCESS_TOKEN` (test environment, and this repo) with database read and update scopes only | The token lists the test firewall rules; a call outside its scopes (for example listing Droplets) is denied. The write scope is proven in T2 (V4) | Revoke the token |
-| T1 | Merge I-1, M-1, M-2 and I-2 (report mode). Run `sale-paddle-backfill-test` dry run and `zoho-crm-maintenance-test` dry run | Action logs "no change needed" (the set is empty). Jobs pass. Sweeper reports four open clusters to a private issue | Revert PRs (no live change) |
+| T1 | Merge I-1, M-1, M-2 and I-2 (report mode). Run `sale-paddle-backfill-test` dry run and `zoho-crm-maintenance-test` dry run | Jobs pass; the action wrote nothing (rule list unchanged, checked with `doctl`); the public log shows only the neutral line. Sweeper reports four open clusters to a private issue | Revert PRs (no live change) |
 | T2 | Experiment on **test Valkey** by hand, before any Terraform change. A lone address rule would shut the app out, so add the app rule first: `doctl databases firewalls append 4e9b6eb7-25fc-4e29-9ebb-ad343b161918 --rule app:d8f9fadc-e218-4ab7-a30b-021ce9a36930`. Then `db-access open test valkey`, connect with `valkey-cli`, run `db-access close` while still connected, and try a new connection | Behaviour of the established session recorded (V2); the new connection is refused; the rule value matches as given (V6); app health and BullMQ processing stay normal while locked | `doctl databases firewalls remove 4e9b6eb7-25fc-4e29-9ebb-ad343b161918 --uuid <app-rule>` (back to open) |
 | T3 | Remove the hand-made rule from T2, then apply I-3 through the normal ephemeral test path (`terraform-test-up`) so Terraform creates the firewall with the `app` rule | web, api, auth, ws, shop-admin, account `/health/ready`; sign-in on test; a bid shows live via ws; worker processes BullMQ jobs (queue depth falls); `zoho-crm-maintenance-test` dry run opens and closes its Valkey door | `doctl databases firewalls remove 4e9b6eb7… --uuid <app-rule>` (open again), then revert I-3 |
 | T4 | Run every test workflow in section 3.4 that touches Postgres once more (doors still no-op) | All green | — |
-| T5 | Apply I-4: test Postgres locked to the app. Then push a trivial deploy to test | PRE_DEPLOY migrate succeeds (V1 for the job); api, auth, shop-api, shop-identity, art-identity healthy; worker log shows the outbox LISTEN connection up; sign-in, place a bid, Shop checkout on test; `terraform-plan` (test, ephemeral) via door with **no diff** on the firewall; `identity-role-maintenance-test` and `worker-task-test` dry runs; `sale-paddle-backfill-test` dry run; `auth-at-rest-maintenance-test` verify mode; `jwks-rotate` with `dry_run` on test | `doctl databases firewalls remove 450dec24… --uuid <app-rule>`, then revert I-4 |
+| T5 | Apply I-4: test Postgres locked to the app. Then push a trivial deploy to test | The applying run's post-apply steps (JWKS restore, seed check) still connect through the bootstrap rule, and its post step removes that rule; PRE_DEPLOY migrate succeeds (V1 for the job); api, auth, shop-api, shop-identity, art-identity healthy; worker log shows the outbox LISTEN connection up; sign-in, place a bid, Shop checkout on test; `terraform-plan` (test, ephemeral) via door with **no diff** on the firewall; `identity-role-maintenance-test` and `worker-task-test` dry runs; `sale-paddle-backfill-test` dry run; `auth-at-rest-maintenance-test` verify mode; `jwks-rotate` with `dry_run` on test | `doctl databases firewalls remove 450dec24… --uuid <app-rule>`, then revert I-4 |
 | T6 | Sweeper to `enforce` on test. Add `ip_addr:192.0.2.10/32` (TEST-NET, unroutable) by hand | Removed after 3 hours; issue raised; the app rule is left alone | Switch back to `report` |
 | T7 | Break-glass drill on test: `db-access break-glass test --open`, then `--restore-app` | V3 answered; health stays green; commands recorded in I-5 | `--restore-app` |
 | T8 | Soak 7 days, including one Monday | Nightly 03:00, 04:00 and 06:00 jobs and the Monday drift check pass; no stale-rule alerts other than T6; no app connection errors in Sentry | Remove the app rule on the affected cluster |
@@ -380,7 +383,7 @@ Rule for every step: one change, then verify, then continue. Each step has its r
 | Q5 | Move the apps to the VPC private hostnames later (section 4.4) | Not now; review after the prod lock and D6 |
 | Q6 | Approve D6 (Terraform stops managing database roles; the migrate job owns them) | Yes, as the step after the prod lock |
 | Q7 | Prod lock timing relative to sales | A weekday morning with no live or closing sale, owner online |
-| Q8 | Sweeper time limit for temporary rules | 3 hours (longest job is about 2 hours 10 minutes) |
+| Q8 | Sweeper time limit for temporary rules | 3 hours, with every door-opening job capped at 150 minutes |
 
 ## 12. Relation to earlier plans
 
