@@ -1,0 +1,40 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { createDigitalOceanApi } from "./adapters.mjs";
+
+const json = (status, body) => new Response(JSON.stringify(body), { status });
+
+describe("digitalocean api adapter", () => {
+  it("reads rules and sends the token only in the header", async () => {
+    const calls = [];
+    const api = createDigitalOceanApi({
+      token: "secret-token",
+      sleep: async () => {},
+      fetchImpl: async (url, init) => {
+        calls.push({ url, init });
+        return json(200, { rules: [{ uuid: "a", type: "app", value: "x" }] });
+      },
+    });
+    assert.equal((await api.getRules("cid")).length, 1);
+    assert.equal(calls[0].url, "https://api.digitalocean.com/v2/databases/cid/firewall");
+    assert.ok(!calls[0].url.includes("secret-token"));
+  });
+
+  it("refuses to PUT an empty list without calling the API", async () => {
+    let called = false;
+    const api = createDigitalOceanApi({ token: "t", sleep: async () => {}, fetchImpl: async () => ((called = true), json(200, {})) });
+    await assert.rejects(api.putRules("cid", []), /empty/);
+    assert.equal(called, false);
+  });
+
+  it("errors without leaking the token and retries reads on 503", async () => {
+    let n = 0;
+    const api = createDigitalOceanApi({
+      token: "secret-token",
+      sleep: async () => {},
+      fetchImpl: async () => ((n += 1), json(503, {})),
+    });
+    await assert.rejects(api.getRules("cid"), (e) => !e.message.includes("secret-token") && /503/.test(e.message));
+    assert.equal(n, 3);
+  });
+});

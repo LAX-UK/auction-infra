@@ -1,0 +1,140 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { CLUSTER, HOUR, NOW, addr, appRule, fakeApi, fakeIssues } from "./fakes.mjs";
+import { PROD_LOG_TITLE, clusterMarker } from "./report.mjs";
+import { sweepAll, sweepCluster } from "./run.mjs";
+
+const stale = addr("stale", "203.0.113.5/32", "2026-12-04T05:00:00Z");
+const base = { now: NOW, staleAfterMs: 3 * HOUR, sleep: async () => {}, jitter: () => 0, log: () => {} };
+const sweep = (over) => sweepCluster({ cluster: CLUSTER, mode: "report", ...base, ...over });
+
+describe("report mode", () => {
+  it("opens one issue, describes what it would remove, and writes nothing", async () => {
+    const api = fakeApi([appRule, stale]);
+    const issues = fakeIssues();
+    await sweep({ api, issues });
+    assert.equal(api.state.writes.length, 0);
+    assert.equal(issues.list.length, 1);
+    const [issue] = issues.list;
+    assert.equal(issue.title, "Database access: lax-test-postgres");
+    assert.match(issue.body, /Would be removed \(report mode\)/);
+    assert.match(issue.body, /203\.0\.113\.5\/32/);
+    assert.ok(issue.body.includes(clusterMarker(CLUSTER.clusterId)));
+  });
+
+  it("does not edit the issue again when nothing changed, and never opens a second one", async () => {
+    const api = fakeApi([appRule, stale]);
+    const issues = fakeIssues();
+    await sweep({ api, issues });
+    const edits = [];
+    const update = issues.update;
+    issues.update = async (...a) => {
+      edits.push(a);
+      return update(...a);
+    };
+    await sweep({ api, issues });
+    assert.equal(issues.list.length, 1);
+    assert.equal(edits.length, 0);
+  });
+
+  it("closes the issue once the cluster is clean", async () => {
+    const issues = fakeIssues();
+    await sweep({ api: fakeApi([appRule, stale]), issues });
+    await sweep({ api: fakeApi([appRule]), issues });
+    assert.equal(issues.list[0].state, "closed");
+    assert.equal(issues.list[0].comments.length, 1);
+  });
+
+  it("reopens the same issue if the problem returns", async () => {
+    const issues = fakeIssues();
+    await sweep({ api: fakeApi([appRule, stale]), issues });
+    await sweep({ api: fakeApi([appRule]), issues });
+    await sweep({ api: fakeApi([appRule, stale]), issues });
+    assert.equal(issues.list.length, 1);
+    assert.equal(issues.list[0].state, "open");
+  });
+
+  it("reports an open cluster without touching it", async () => {
+    const api = fakeApi([]);
+    const issues = fakeIssues();
+    await sweep({ api, issues, mode: "enforce" });
+    assert.equal(api.state.writes.length, 0);
+    assert.match(issues.list[0].body, /no rules/);
+  });
+
+  it("stays quiet for a clean cluster with no existing issue", async () => {
+    const issues = fakeIssues();
+    await sweep({ api: fakeApi([appRule]), issues });
+    assert.equal(issues.list.length, 0);
+  });
+});
+
+describe("enforce mode", () => {
+  it("removes the stale rule by uuid, keeps the rest, and records the change", async () => {
+    const fresh = addr("fresh", "198.51.100.1/32", "2026-12-04T11:50:00Z");
+    const api = fakeApi([appRule, fresh, stale]);
+    const issues = fakeIssues();
+    await sweep({ api, issues, mode: "enforce" });
+    assert.equal(api.state.writes.length, 1);
+    assert.deepEqual(api.rules.map((r) => r.uuid), ["u-app", "fresh"]);
+    assert.match(issues.list[0].body, /Removed address rule/);
+  });
+
+  it("retries when a concurrent write brings the stale rule back, then verifies", async () => {
+    const api = fakeApi([appRule, stale], { dropWrites: 1 });
+    await sweep({ api, issues: fakeIssues(), mode: "enforce" });
+    assert.equal(api.state.writes.length, 2);
+    assert.deepEqual(api.rules.map((r) => r.uuid), ["u-app"]);
+  });
+
+  it("never writes an empty list, even when only a stale rule exists", async () => {
+    const api = fakeApi([stale]);
+    await sweep({ api, issues: fakeIssues(), mode: "enforce" });
+    assert.ok(api.state.writes.every((w) => w.length > 0));
+    assert.deepEqual(api.rules.map((r) => r.type), ["app"]);
+  });
+
+  it("restores a missing app rule", async () => {
+    const api = fakeApi([addr("fresh", "198.51.100.1/32", "2026-12-04T11:50:00Z")]);
+    await sweep({ api, issues: fakeIssues(), mode: "enforce" });
+    assert.ok(api.rules.some((r) => r.type === "app" && r.value === CLUSTER.appId));
+  });
+});
+
+describe("prod access log", () => {
+  const prod = { ...CLUSTER, name: "lax-prod-postgres", environment: "prod" };
+  it("comments each prod address rule once, whatever its age", async () => {
+    const fresh = addr("fresh-1", "198.51.100.1/32", "2026-12-04T11:55:00Z");
+    const api = fakeApi([appRule, fresh]);
+    const issues = fakeIssues();
+    await sweep({ cluster: prod, api, issues });
+    await sweep({ cluster: prod, api, issues });
+    const log = issues.list.find((i) => i.title === PROD_LOG_TITLE);
+    assert.equal(log.comments.length, 1);
+    assert.match(log.comments[0], /fresh-1/);
+  });
+
+  it("does not log test rules", async () => {
+    const issues = fakeIssues();
+    await sweep({ api: fakeApi([appRule, stale]), issues });
+    assert.equal(issues.list.find((i) => i.title === PROD_LOG_TITLE), undefined);
+  });
+});
+
+describe("sweepAll", () => {
+  it("keeps going after one cluster fails and reports the failure", async () => {
+    const good = { ...CLUSTER, clusterId: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa", name: "good" };
+    const bad = { ...CLUSTER, name: "bad" };
+    const apis = { [bad.clusterId]: null, [good.clusterId]: fakeApi([appRule]) };
+    const api = {
+      getRules: (id) => {
+        if (!apis[id]) throw new Error("reading trusted sources failed with HTTP 500");
+        return apis[id].getRules();
+      },
+      putRules: () => {},
+    };
+    const { results, failures } = await sweepAll({ clusters: [bad, good], mode: "report", ...base, api, issues: fakeIssues() });
+    assert.equal(results.length, 1);
+    assert.deepEqual(failures.map((f) => f.cluster), ["bad"]);
+  });
+});

@@ -1,0 +1,338 @@
+#!/usr/bin/env bash
+# db-access: time-boxed access to the managed database clusters for a person.
+#
+#   db-access open   <test|prod> <postgres|valkey> [--reason TEXT] [--owner-approved] [--wait] [--address IP] [--yes]
+#   db-access close  <test|prod> <postgres|valkey> [--yes]
+#   db-access status <test|prod>
+#   db-access break-glass <test|prod> --restore-app [--reason TEXT] [--owner-approved] [--yes]
+#   db-access break-glass <test|prod> --open --confirm-open-all [--reason TEXT] [--owner-approved] [--yes]
+#
+# Needs doctl, jq and curl. Cluster and app ids are read from the same JSON the
+# sweeper uses (the DB_ACCESS_CLUSTERS repository variable): set the
+# DB_ACCESS_CLUSTERS environment variable, or save it to
+# ~/.config/lax-db-access/clusters.json (or DB_ACCESS_CLUSTERS_FILE).
+# Authentication is doctl's own. DIGITALOCEAN_DB_ACCESS_TOKEN, when set, is
+# passed to doctl through its environment. Tokens are never printed.
+set -euo pipefail
+
+STALE_AFTER_SECONDS=10800
+SETTLE_SECONDS="${DB_ACCESS_SETTLE_SECONDS:-3}"
+STATE_DIR="${DB_ACCESS_STATE_DIR:-$HOME/.cache/lax-db-access}"
+CONFIG_FILE="${DB_ACCESS_CLUSTERS_FILE:-$HOME/.config/lax-db-access/clusters.json}"
+REPO="${DB_ACCESS_REPO:-LAX-UK/auction-infra}"
+PROD_LOG_TITLE="Prod database access log"
+
+YES=0 REASON="" OWNER_APPROVED=0 WAIT=0 ADDRESS="" RESTORE_APP=0 OPEN_ALL=0 CONFIRM_OPEN_ALL=0
+
+die() { printf 'db-access: %s\n' "$*" >&2; exit 1; }
+info() { printf '%s\n' "$*"; }
+
+usage() {
+  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  exit "${1:-2}"
+}
+
+if [ -n "${DIGITALOCEAN_DB_ACCESS_TOKEN:-}" ]; then
+  export DIGITALOCEAN_ACCESS_TOKEN="$DIGITALOCEAN_DB_ACCESS_TOKEN"
+fi
+
+require_tools() {
+  local tool
+  for tool in doctl jq curl; do
+    command -v "$tool" >/dev/null 2>&1 || die "$tool is required but not installed"
+  done
+}
+
+# ---- configuration -------------------------------------------------------
+
+load_config() {
+  if [ -n "${DB_ACCESS_CLUSTERS:-}" ]; then
+    CONFIG_JSON="$DB_ACCESS_CLUSTERS"
+  elif [ -r "$CONFIG_FILE" ]; then
+    CONFIG_JSON="$(cat "$CONFIG_FILE")"
+  else
+    die "no cluster list: set DB_ACCESS_CLUSTERS or create $CONFIG_FILE (the same JSON as the repository variable DB_ACCESS_CLUSTERS)"
+  fi
+  printf '%s' "$CONFIG_JSON" | jq -e 'type == "array" and length > 0' >/dev/null 2>&1 \
+    || die "the cluster list is not a non-empty JSON array"
+}
+
+# cluster_field <env> <engine> <field>
+cluster_field() {
+  local value
+  value="$(printf '%s' "$CONFIG_JSON" | jq -r --arg e "$1" --arg g "$2" --arg f "$3" \
+    '[.[] | select(.environment == $e and .engine == $g)][0][$f] // empty')"
+  [ -n "$value" ] || die "no $2 cluster for $1 in the cluster list"
+  printf '%s' "$value"
+}
+
+# env_engines <env> prints the engines configured for that environment
+env_engines() {
+  printf '%s' "$CONFIG_JSON" | jq -r --arg e "$1" '[.[] | select(.environment == $e) | .engine] | .[]'
+}
+
+check_env() { case "$1" in test | prod) ;; *) die "environment must be test or prod" ;; esac; }
+check_engine() { case "$1" in postgres | valkey) ;; *) die "engine must be postgres or valkey" ;; esac; }
+
+# ---- guards and prompts --------------------------------------------------
+
+# Prod actions need a reason and the owner's prior approval, stated explicitly.
+require_prod_approval() {
+  [ "$1" = prod ] || return 0
+  [ -n "$REASON" ] || die "prod needs --reason \"<why>\""
+  [ "$OWNER_APPROVED" = 1 ] || die "prod needs --owner-approved, stating the owner approved this action beforehand. Production data is read-only unless the owner approves."
+}
+
+confirm() {
+  [ "$YES" = 1 ] && return 0
+  [ -t 0 ] || die "not interactive: re-run with --yes to confirm"
+  local answer
+  read -r -p "$1 [y/N] " answer
+  case "$answer" in y | Y | yes) return 0 ;; *) die "cancelled" ;; esac
+}
+
+# ---- firewall helpers (doctl) --------------------------------------------
+
+fw_list() { doctl databases firewalls list "$1" --output json | jq -c '. // []'; }
+fw_append() { doctl databases firewalls append "$1" --rule "$2" >/dev/null; }
+fw_remove() { doctl databases firewalls remove "$1" --uuid "$2" >/dev/null; }
+
+has_app_rule() { printf '%s' "$1" | jq -e --arg a "$2" 'any(.[]; .type == "app" and .value == $a)' >/dev/null; }
+
+# address_uuid <rules-json> <address>: uuid of the ip_addr rule for the address
+address_uuid() {
+  printf '%s' "$1" | jq -r --arg a "$2" \
+    '[.[] | select(.type == "ip_addr" and (.value == $a or .value == ($a + "/32")))][0].uuid // empty'
+}
+
+rule_present() { printf '%s' "$1" | jq -e --arg u "$2" 'any(.[]; .uuid == $u)' >/dev/null; }
+
+detect_address() {
+  if [ -n "$ADDRESS" ]; then printf '%s' "$ADDRESS"; return; fi
+  local a b
+  a="$(curl -4 -fsS --max-time 10 https://checkip.amazonaws.com | tr -d '[:space:]')" || die "could not look up your address"
+  b="$(curl -4 -fsS --max-time 10 https://api.ipify.org | tr -d '[:space:]')" || die "could not look up your address"
+  [ "$a" = "$b" ] || die "address look-ups disagree; pass --address"
+  printf '%s' "$a"
+}
+
+valid_ipv4() { [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
+
+operator_name() { git config user.name 2>/dev/null || id -un; }
+
+# Best effort: record the operator and reason on the rolling prod issue.
+record_prod_action() {
+  [ "$1" = prod ] || return 0
+  [ -z "${DB_ACCESS_NO_ISSUE:-}" ] || return 0
+  command -v gh >/dev/null 2>&1 || { info "gh is not installed: add this to the \"$PROD_LOG_TITLE\" issue by hand."; return 0; }
+  local number
+  number="$(gh issue list --repo "$REPO" --label db-access --state all --search "$PROD_LOG_TITLE in:title" \
+    --json number,title --jq ".[] | select(.title == \"$PROD_LOG_TITLE\") | .number" 2>/dev/null | head -n1 || true)"
+  if [ -z "$number" ]; then
+    info "Could not find the \"$PROD_LOG_TITLE\" issue: add this by hand."
+    return 0
+  fi
+  gh issue comment "$number" --repo "$REPO" --body "$(operator_name): $2. Reason: $REASON" >/dev/null 2>&1 \
+    || info "Could not comment on the issue: add this by hand."
+}
+
+# ---- commands ------------------------------------------------------------
+
+WAIT_ENV="" WAIT_ENGINE=""
+
+# Runs when a --wait session ends: removes the rule that session opened.
+close_held_rule() {
+  trap - EXIT INT TERM HUP
+  YES=1
+  cmd_close "$WAIT_ENV" "$WAIT_ENGINE" || true
+}
+
+cmd_open() {
+  local env="$1" engine="$2"
+  check_env "$env"; check_engine "$engine"
+  require_prod_approval "$env"
+  local id app addr rules uuid attempt
+  id="$(cluster_field "$env" "$engine" cluster_id)"
+  app="$(cluster_field "$env" "$engine" app_id)"
+  addr="$(detect_address)"
+  valid_ipv4 "$addr" || die "\"$addr\" is not an IPv4 address"
+
+  rules="$(fw_list "$id")"
+  if [ "$(printf '%s' "$rules" | jq 'length')" = 0 ]; then
+    info "The $env $engine cluster has no trusted sources, so nothing needs opening."
+    return 0
+  fi
+  has_app_rule "$rules" "$app" || die "the standing app rule is missing on the $env $engine cluster: the app may be locked out. See: db-access break-glass $env --restore-app"
+
+  info "This will add a rule for your address $addr/32 on the $env $engine cluster."
+  info "The sweeper removes address rules older than 3 hours. Close it yourself when you finish: db-access close $env $engine"
+  [ -z "$REASON" ] || info "Reason: $REASON"
+  confirm "Add the rule?"
+
+  uuid=""
+  for attempt in 1 2 3; do
+    fw_append "$id" "ip_addr:$addr/32"
+    sleep "$SETTLE_SECONDS"
+    uuid="$(address_uuid "$(fw_list "$id")" "$addr")"
+    [ -z "$uuid" ] || break
+    info "The rule was not found after attempt $attempt; trying again."
+  done
+  [ -n "$uuid" ] || die "could not confirm the rule after 3 attempts"
+
+  mkdir -p "$STATE_DIR"
+  jq -n --arg u "$uuid" --arg a "$addr" --arg r "$REASON" --arg o "$(operator_name)" \
+    '{uuid: $u, address: $a, reason: $r, operator: $o}' >"$STATE_DIR/$env-$engine.json"
+  info "Opened. Rule id: $uuid"
+  record_prod_action "$env" "opened $env $engine for $addr/32 (rule $uuid)"
+
+  if [ "$WAIT" = 1 ]; then
+    WAIT_ENV="$env" WAIT_ENGINE="$engine"
+    trap close_held_rule EXIT INT TERM HUP
+    info "Holding the rule open. Press Enter or close this terminal to remove it."
+    read -r _ || true
+  fi
+}
+
+cmd_close() {
+  local env="$1" engine="$2"
+  check_env "$env"; check_engine "$engine"
+  local id file uuid rules attempt
+  id="$(cluster_field "$env" "$engine" cluster_id)"
+  file="$STATE_DIR/$env-$engine.json"
+  [ -r "$file" ] || die "no rule was opened from this machine for $env $engine. Use: db-access status $env"
+  uuid="$(jq -r '.uuid' "$file")"
+  rules="$(fw_list "$id")"
+  if ! rule_present "$rules" "$uuid"; then
+    info "The rule is already gone."
+    rm -f "$file"
+    return 0
+  fi
+  if [ "$(printf '%s' "$rules" | jq 'length')" = 1 ]; then
+    die "that rule is the only one on the cluster; removing it would empty the list. Use break-glass if that is intended."
+  fi
+  info "This will remove rule $uuid ($(jq -r '.address' "$file")) from the $env $engine cluster."
+  confirm "Remove the rule?"
+  for attempt in 1 2 3; do
+    fw_remove "$id" "$uuid"
+    sleep "$SETTLE_SECONDS"
+    rule_present "$(fw_list "$id")" "$uuid" || { rm -f "$file"; info "Closed."; return 0; }
+    info "The rule is still there after attempt $attempt; trying again."
+  done
+  die "could not confirm the removal after 3 attempts; the sweeper will remove it"
+}
+
+cmd_status() {
+  local env="$1" engine id app rules
+  check_env "$env"
+  while read -r engine; do
+    id="$(cluster_field "$env" "$engine" cluster_id)"
+    app="$(cluster_field "$env" "$engine" app_id)"
+    rules="$(fw_list "$id")"
+    info "$env $engine ($id)"
+    if [ "$(printf '%s' "$rules" | jq 'length')" = 0 ]; then
+      info "  no rules: the cluster accepts connections from any address"
+      continue
+    fi
+    printf '%s' "$rules" | jq -r --arg app "$app" --argjson limit "$STALE_AFTER_SECONDS" '
+      .[] | ((now - (.created_at | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) | floor) as $age
+      | "  \(.type)\t\(.value)\t\(.uuid)\tage \($age / 60 | floor)m\t"
+        + (if .type == "ip_addr" then (if $age > $limit then "STALE: the sweeper removes it" else "temporary" end)
+           elif .type == "app" and .value == $app then "standing"
+           else "unexpected" end)'
+    has_app_rule "$rules" "$app" || info "  warning: the standing app rule is missing"
+  done < <(env_engines "$env")
+}
+
+cmd_break_glass() {
+  local env="$1"
+  check_env "$env"
+  [ "$RESTORE_APP$OPEN_ALL" != "00" ] || die "choose --restore-app or --open"
+  [ "$RESTORE_APP$OPEN_ALL" != "11" ] || die "choose one of --restore-app or --open, not both"
+  require_prod_approval "$env"
+  if [ "$RESTORE_APP" = 1 ]; then break_glass_restore "$env"; else break_glass_open "$env"; fi
+}
+
+break_glass_restore() {
+  local env="$1" engine id app rules attempt done_ok
+  while read -r engine; do
+    id="$(cluster_field "$env" "$engine" cluster_id)"
+    app="$(cluster_field "$env" "$engine" app_id)"
+    rules="$(fw_list "$id")"
+    if has_app_rule "$rules" "$app"; then info "$env $engine: the app rule is already present."; continue; fi
+    info "This will add the app rule (app $app) on the $env $engine cluster."
+    confirm "Add it?"
+    done_ok=0
+    for attempt in 1 2 3; do
+      fw_append "$id" "app:$app"
+      sleep "$SETTLE_SECONDS"
+      if has_app_rule "$(fw_list "$id")" "$app"; then done_ok=1; break; fi
+    done
+    [ "$done_ok" = 1 ] || die "could not confirm the app rule on $env $engine after 3 attempts"
+    info "$env $engine: app rule restored."
+  done < <(env_engines "$env")
+  record_prod_action "$env" "break-glass --restore-app on $env"
+  info "Next: check each service's /health/ready and run: db-access status $env"
+}
+
+break_glass_open() {
+  local env="$1" engine id rules uuid count
+  [ "$CONFIRM_OPEN_ALL" = 1 ] || die "--open removes every rule and leaves the clusters open to any address. Add --confirm-open-all to proceed."
+  info "WARNING: this removes ALL trusted-source rules on every $env cluster. They will accept connections from any address."
+  info "This is the one command that writes an empty rule list. Raise a P0 issue, and re-lock with --restore-app once the cause is known."
+  confirm "Remove every rule on the $env clusters?"
+  if [ "$YES" != 1 ]; then
+    local typed
+    read -r -p "Type the environment name ($env) to continue: " typed
+    [ "$typed" = "$env" ] || die "cancelled"
+  fi
+  while read -r engine; do
+    id="$(cluster_field "$env" "$engine" cluster_id)"
+    rules="$(fw_list "$id")"
+    count=0
+    while read -r uuid; do
+      [ -n "$uuid" ] || continue
+      fw_remove "$id" "$uuid"
+      count=$((count + 1))
+    done < <(printf '%s' "$rules" | jq -r '.[].uuid')
+    sleep "$SETTLE_SECONDS"
+    [ "$(fw_list "$id" | jq 'length')" = 0 ] || die "rules remain on $env $engine after removal; check with: db-access status $env"
+    info "$env $engine: removed $count rule(s); the cluster is open."
+  done < <(env_engines "$env")
+  record_prod_action "$env" "break-glass --open on $env (every rule removed)"
+}
+
+# ---- argument parsing ----------------------------------------------------
+
+main() {
+  [ $# -ge 1 ] || usage
+  local command="$1"
+  shift
+  case "$command" in -h | --help | help) usage 0 ;; esac
+  local positional=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --yes) YES=1 ;;
+      --owner-approved) OWNER_APPROVED=1 ;;
+      --wait) WAIT=1 ;;
+      --restore-app) RESTORE_APP=1 ;;
+      --open) OPEN_ALL=1 ;;
+      --confirm-open-all) CONFIRM_OPEN_ALL=1 ;;
+      --reason) [ $# -ge 2 ] || die "--reason needs a value"; REASON="$2"; shift ;;
+      --address) [ $# -ge 2 ] || die "--address needs a value"; ADDRESS="$2"; shift ;;
+      -*) die "unknown option $1" ;;
+      *) positional+=("$1") ;;
+    esac
+    shift
+  done
+  require_tools
+  load_config
+  case "$command" in
+    open) [ ${#positional[@]} -eq 2 ] || usage; cmd_open "${positional[0]}" "${positional[1]}" ;;
+    close) [ ${#positional[@]} -eq 2 ] || usage; cmd_close "${positional[0]}" "${positional[1]}" ;;
+    status) [ ${#positional[@]} -eq 1 ] || usage; cmd_status "${positional[0]}" ;;
+    break-glass) [ ${#positional[@]} -eq 1 ] || usage; cmd_break_glass "${positional[0]}" ;;
+    *) usage ;;
+  esac
+}
+
+main "$@"
