@@ -9,7 +9,7 @@ Short operating notes for the design in `docs/design/database-trusted-sources.md
 | `DIGITALOCEAN_DB_ACCESS_TOKEN` | secret of this repo | Narrow token (database read and update). Created by the owner. |
 | `DB_ACCESS_CLUSTERS` | repository variable | JSON list of clusters, copied from the Terraform outputs `postgres_cluster_id`, `redis_cluster_id` and `app_id` |
 | `DB_ACCESS_SWEEPER_MODE` | repository variable | Empty or `report` (default): issues only. `enforce`: also removes stale address rules |
-| `DB_ACCESS_STALE_AFTER_HOURS` | repository variable | Optional, default 3 |
+| `DB_ACCESS_STALE_AFTER_HOURS` | repository variable | Optional, default 3, minimum 2.5 (door-opening jobs run for up to 150 minutes); a lower value fails the run |
 
 `DB_ACCESS_CLUSTERS` format. `expect_locked` is turned on per cluster once that cluster is locked to the app:
 
@@ -20,6 +20,10 @@ Short operating notes for the design in `docs/design/database-trusted-sources.md
    "app_id": "<app_id output>", "expect_locked": false}
 ]
 ```
+
+### Keep `DB_ACCESS_CLUSTERS` current
+
+The variable is copied by hand, so it goes stale. Refresh it from the stack's Terraform outputs (`postgres_cluster_id`, `redis_cluster_id`, `app_id`) after every test down/up and after any app recreation. A listed cluster that no longer exists makes the sweeper fail with "the DB_ACCESS_CLUSTERS list is out of date". Follow-up: read the ids from state inside the workflow.
 
 ## Sweeper
 
@@ -49,3 +53,20 @@ scripts/db-access break-glass test --open --confirm-open-all
 - Prod needs `--reason` and `--owner-approved` (the owner approved it beforehand). Openings are recorded on the prod access issue.
 - `close` never empties the rule list. `break-glass --restore-app` re-adds the app rule. `--open` removes every rule (back to the unlocked state); use it only if the cause is unclear, raise a P0 issue and re-lock afterwards.
 - An opened rule is removed by the sweeper after 3 hours if you forget it.
+
+## To verify at T2 (not assumed)
+
+- GET shape of the trusted-source list and the `created_at` format.
+- PUT with and without `uuid`: are the uuid and `created_at` of untouched rules preserved? The sweeper sends `uuid` for kept rules.
+- `doctl databases firewalls append` and `remove` preserve the uuid and `created_at` of other rules.
+- An `ip_addr` rule is stored as given (`x` or `x/32`).
+- A duplicate append: rejected, ignored or duplicated.
+- The custom-token scope names needed for GET and PUT.
+- 403 and 404 responses are readable and the messages are clear.
+- A PUT with an empty list is accepted (T7), which `break-glass --open` relies on.
+
+## Break-glass notes
+
+- `break-glass <env> --restore-app` skips clusters that have no rules (not restricted yet) and says so. Name the engine (`break-glass test valkey --restore-app`) or add `--include-unrestricted` to restrict one on purpose.
+- `--open` removes address and other rules first and app rules last, so a failure part way never locks the app out.
+- A failed read of the rule list stops the script; it is never treated as "no rule".

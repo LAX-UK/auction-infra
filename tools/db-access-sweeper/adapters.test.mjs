@@ -38,3 +38,23 @@ describe("digitalocean api adapter", () => {
     assert.equal(n, 3);
   });
 });
+
+describe("adapter failure and paging", () => {
+  it("explains a 404 as an out-of-date cluster list", async () => {
+    const api = createDigitalOceanApi({ token: "t", sleep: async () => {}, fetchImpl: async () => json(404, {}) });
+    await assert.rejects(api.getRules("cid"), /out of date/);
+  });
+
+  it("pages comments to the end and fails loudly when it never ends", async () => {
+    const { createGithubIssues } = await import("./adapters.mjs");
+    const make = (pages) => {
+      let n = 0;
+      return createGithubIssues({
+        token: "t", repository: "o/r", label: "db-access", sleep: async () => {},
+        fetchImpl: async () => json(200, Array.from({ length: n++ < pages ? 100 : 3 }, () => ({ body: "c" }))),
+      });
+    };
+    assert.equal((await make(12).listComments(1)).length, 1203);
+    await assert.rejects(make(1000).listComments(1), /partial data/);
+  });
+});

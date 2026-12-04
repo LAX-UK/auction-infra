@@ -6,19 +6,13 @@ export const PROD_LOG_TITLE = "Prod database access log";
 export const clusterMarker = (clusterId) => `<!-- db-access:${clusterId} -->`;
 export const clusterIssueTitle = (cluster) => `Database access: ${cluster.name}`;
 
-function describeAge(ms) {
-  const hours = Math.floor(ms / 3_600_000);
-  const minutes = Math.floor((ms % 3_600_000) / 60_000);
-  return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
-}
-
 const ruleLine = (r) => `\`${r.type}\` \`${r.value}\` (rule \`${r.uuid}\`, created ${r.created_at})`;
 
 function findingLine(f, mode) {
   switch (f.kind) {
     case FINDING.STALE_ADDRESS: {
       const verb = mode === "enforce" ? "Will be removed" : "Would be removed (report mode)";
-      return `- Address rule open for ${describeAge(f.ageMs)}, over the limit: ${ruleLine(f.rule)}. ${verb}.`;
+      return `- Address rule older than the limit: ${ruleLine(f.rule)}. ${verb}.`;
     }
     case FINDING.UNEXPECTED_RULE:
       return `- Unexpected rule, ${f.reason}: ${ruleLine(f.rule)}. Reported only, never removed automatically.`;

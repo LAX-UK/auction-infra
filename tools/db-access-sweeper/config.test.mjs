@@ -19,7 +19,8 @@ describe("config", () => {
 
   it("defaults the limit to three hours and rejects bad values", () => {
     assert.equal(parseStaleAfterMs(undefined), 3 * 3_600_000);
-    assert.equal(parseStaleAfterMs("1.5"), 5_400_000);
+    assert.equal(parseStaleAfterMs("2.5"), 9_000_000);
+    assert.throws(() => parseStaleAfterMs("2.4"), /at least 2.5/);
     assert.throws(() => parseStaleAfterMs("0"));
     assert.throws(() => parseStaleAfterMs("abc"));
   });

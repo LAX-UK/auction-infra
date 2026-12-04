@@ -64,7 +64,8 @@ export function planEnforcement({ cluster, rules, findings }) {
   const restoreApp = findings.some((f) => f.kind === FINDING.APP_RULE_MISSING) && rules.length > 0;
   const staleUuids = new Set(stale.map((r) => r.uuid));
   const kept = rules.filter((r) => !staleUuids.has(r.uuid));
-  const desired = kept.map(({ type, value }) => ({ type, value }));
+  // Kept rules carry their uuid so the write names exactly what is being kept.
+  const desired = kept.map(({ uuid, type, value }) => ({ uuid, type, value }));
   if (restoreApp) desired.push({ type: APP_RULE, value: cluster.appId });
 
   if (stale.length === 0 && !restoreApp) return { write: false, remove: [], restoreApp: false, desired, skipped: [] };

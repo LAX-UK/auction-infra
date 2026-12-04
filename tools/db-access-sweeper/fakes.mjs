@@ -18,9 +18,12 @@ export function fakeApi(initial, { dropWrites = 0 } = {}) {
         state.dropped -= 1;
         return;
       }
+      // Only a rule sent with its uuid keeps its identity and creation time;
+      // one sent without is stored as new. The real API is not assumed to match
+      // by type and value (to verify at T2).
       rules = next.map((n) => {
-        const old = rules.find((r) => r.type === n.type && r.value === n.value);
-        return old ?? { ...n, uuid: `new-${(seq += 1)}`, created_at: "2026-12-04T12:00:00Z" };
+        const old = n.uuid ? rules.find((r) => r.uuid === n.uuid) : undefined;
+        return old ?? { type: n.type, value: n.value, uuid: `new-${(seq += 1)}`, created_at: "2026-12-04T12:00:00Z" };
       });
     },
   };

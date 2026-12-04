@@ -59,8 +59,8 @@ describe("planEnforcement", () => {
     assert.equal(result.write, true);
     assert.deepEqual(result.remove.map((r) => r.uuid), ["stale"]);
     assert.deepEqual(result.desired, [
-      { type: "app", value: CLUSTER.appId },
-      { type: "ip_addr", value: "198.51.100.1/32" },
+      { uuid: "u-app", type: "app", value: CLUSTER.appId },
+      { uuid: "fresh", type: "ip_addr", value: "198.51.100.1/32" },
     ]);
   });
 

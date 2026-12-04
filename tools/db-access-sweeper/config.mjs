@@ -7,6 +7,8 @@ const ENVIRONMENTS = new Set(["test", "prod"]);
 const ENGINES = new Set(["postgres", "valkey"]);
 
 export const DEFAULT_STALE_AFTER_HOURS = 3;
+// Door-opening jobs are capped at 150 minutes, so a limit below this would sweep a live job's rule.
+export const MIN_STALE_AFTER_HOURS = 2.5;
 
 export function parseMode(value) {
   const mode = (value ?? "").trim().toLowerCase();
@@ -21,7 +23,12 @@ export function parseStaleAfterMs(hours) {
   }
   const parsed = Number(hours);
   if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error("DB_ACCESS_STALE_AFTER_HOURS must be a positive number");
+    throw new Error("DB_ACCESS_STALE_AFTER_HOURS must be a number");
+  }
+  if (parsed < MIN_STALE_AFTER_HOURS) {
+    throw new Error(
+      `DB_ACCESS_STALE_AFTER_HOURS must be at least ${MIN_STALE_AFTER_HOURS} (jobs that open a door run for up to 150 minutes)`,
+    );
   }
   return parsed * 3_600_000;
 }

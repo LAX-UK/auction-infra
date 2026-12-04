@@ -138,3 +138,16 @@ describe("sweepAll", () => {
     assert.deepEqual(failures.map((f) => f.cluster), ["bad"]);
   });
 });
+
+describe("deterministic issue body", () => {
+  it("does not edit the issue as time passes with the same state", async () => {
+    const api = fakeApi([appRule, stale]);
+    const issues = fakeIssues();
+    await sweep({ api, issues });
+    const edits = [];
+    const update = issues.update;
+    issues.update = async (...a) => (edits.push(a), update(...a));
+    await sweep({ api, issues, now: NOW + 5 * HOUR });
+    assert.equal(edits.length, 0);
+  });
+});

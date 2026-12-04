@@ -3,6 +3,7 @@
 
 const DO_API = "https://api.digitalocean.com/v2";
 const GITHUB_API = "https://api.github.com";
+const MAX_PAGES = 50;
 const RETRYABLE = new Set([429, 500, 502, 503, 504]);
 
 async function request(fetchImpl, url, init, { sleep, attempts = 3 }) {
@@ -19,6 +20,11 @@ export function createDigitalOceanApi({ token, fetchImpl = fetch, sleep }) {
   return {
     async getRules(clusterId) {
       const res = await request(fetchImpl, url(clusterId), { headers }, { sleep });
+      if (res.status === 404) {
+        throw new Error(
+          "cluster not found (HTTP 404): the DB_ACCESS_CLUSTERS list is out of date. Refresh it from the stack's Terraform outputs.",
+        );
+      }
       if (!res.ok) throw new Error(`reading trusted sources failed with HTTP ${res.status}`);
       const data = await res.json();
       return Array.isArray(data.rules) ? data.rules : [];
@@ -52,15 +58,17 @@ export function createGithubIssues({ token, repository, label, fetchImpl = fetch
   }
   const patch = (number, fields) => call(`/${number}`, { method: "PATCH", body: JSON.stringify(fields) });
 
-  async function labelled() {
+  // Pages to the end; a runaway list fails loudly instead of being cut short.
+  async function allPages(path) {
     const all = [];
-    for (let page = 1; page <= 5; page += 1) {
-      const batch = await call(`?labels=${encodeURIComponent(label)}&state=all&per_page=100&page=${page}`);
+    for (let page = 1; page <= MAX_PAGES; page += 1) {
+      const batch = await call(`${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`);
       all.push(...batch);
-      if (batch.length < 100) break;
+      if (batch.length < 100) return all;
     }
-    return all.filter((i) => !i.pull_request);
+    throw new Error(`more than ${MAX_PAGES} pages of results; refusing to continue with partial data`);
   }
+  const labelled = async () => (await allPages(`?labels=${encodeURIComponent(label)}&state=all`)).filter((i) => !i.pull_request);
   const shape = (i) => (i ? { number: i.number, state: i.state, body: i.body ?? "", title: i.title } : null);
 
   return {
@@ -71,14 +79,6 @@ export function createGithubIssues({ token, repository, label, fetchImpl = fetch
     close: (number) => patch(number, { state: "closed", state_reason: "completed" }),
     reopen: (number) => patch(number, { state: "open" }),
     comment: (number, body) => call(`/${number}/comments`, { method: "POST", body: JSON.stringify({ body }) }),
-    async listComments(number) {
-      const out = [];
-      for (let page = 1; page <= 10; page += 1) {
-        const batch = await call(`/${number}/comments?per_page=100&page=${page}`);
-        out.push(...batch.map((c) => c.body ?? ""));
-        if (batch.length < 100) break;
-      }
-      return out;
-    },
+    listComments: async (number) => (await allPages(`/${number}/comments`)).map((c) => c.body ?? ""),
   };
 }
