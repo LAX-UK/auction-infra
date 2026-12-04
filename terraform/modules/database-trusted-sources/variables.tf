@@ -30,8 +30,11 @@ variable "bootstrap_trusted_ips" {
   }
 
   validation {
-    condition     = alltrue([for ip in var.bootstrap_trusted_ips : !startswith(ip, "0.")])
-    error_message = "bootstrap_trusted_ips must not contain 0.0.0.0."
+    condition = alltrue([
+      for ip in var.bootstrap_trusted_ips :
+      !can(regex("^(0\\.|10\\.|127\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.|22[4-9]\\.|2[3-5][0-9]\\.)", ip))
+    ])
+    error_message = "bootstrap_trusted_ips must be public addresses: no 0/8, private (10/8, 172.16/12, 192.168/16), loopback, link-local, multicast, reserved or broadcast."
   }
 
   validation {

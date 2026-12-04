@@ -68,7 +68,7 @@ run "replace_trigger_carries_the_app_id" {
   }
 
   # ignore_changes and replace_triggered_by are lifecycle settings that a plan test cannot observe;
-  # CI also greps main.tf for both. Here: the replace trigger carries the app id.
+  # CI also greps main.tf for both (terraform-test.yml). Here: the replace trigger carries the app id.
   assert {
     condition     = terraform_data.app_id[0].input == "d8f9fadc-e218-4ab7-a30b-021ce9a36930"
     error_message = "the replace trigger must carry the app id"
@@ -117,4 +117,84 @@ run "non_address_is_refused" {
   }
 
   expect_failures = [var.bootstrap_trusted_ips]
+}
+
+run "loopback_is_refused" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["127.0.0.1"]
+  }
+
+  expect_failures = [var.bootstrap_trusted_ips]
+}
+
+run "private_10_is_refused" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["10.1.2.3"]
+  }
+
+  expect_failures = [var.bootstrap_trusted_ips]
+}
+
+run "private_172_is_refused" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["172.20.0.5"]
+  }
+
+  expect_failures = [var.bootstrap_trusted_ips]
+}
+
+run "private_192_is_refused" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["192.168.1.10"]
+  }
+
+  expect_failures = [var.bootstrap_trusted_ips]
+}
+
+run "link_local_is_refused" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["169.254.169.254"]
+  }
+
+  expect_failures = [var.bootstrap_trusted_ips]
+}
+
+run "broadcast_is_refused" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["255.255.255.255"]
+  }
+
+  expect_failures = [var.bootstrap_trusted_ips]
+}
+
+run "public_address_just_outside_private_ranges_is_accepted" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["172.32.0.1", "11.0.0.1", "192.169.0.1"]
+  }
+
+  assert {
+    condition     = length(output.rules) == 4
+    error_message = "public addresses next to private ranges must be accepted"
+  }
 }

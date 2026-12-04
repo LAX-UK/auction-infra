@@ -109,6 +109,11 @@ jobs:
           terraform init -backend=false -input=false
           terraform validate
           terraform test
+      - name: Firewall lifecycle contract
+        working-directory: terraform/modules/database-trusted-sources
+        run: |
+          grep -q 'ignore_changes *= *\[rule\]' main.tf || { echo "main.tf must keep ignore_changes = [rule]" >&2; exit 1; }
+          grep -q 'replace_triggered_by *= *\[terraform_data.app_id\]' main.tf || { echo "main.tf must keep replace_triggered_by = [terraform_data.app_id]" >&2; exit 1; }
       - name: Cluster modules declare no firewall
         run: |
           if grep -rn "digitalocean_database_firewall\|allowed_sources" terraform/modules/postgres-cluster terraform/modules/redis-cluster; then

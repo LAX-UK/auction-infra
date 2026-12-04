@@ -11,4 +11,9 @@ Call it at the stack root after `module.app`.
 Destroy trap: removing the firewall from the configuration writes an empty rule set and reopens the
 cluster. Never delete the module call; use a `removed` block with `destroy = false`. See `main.tf`.
 
+Replacement window: a change of `app_id` replaces the firewall as destroy then create, so the rule set
+is empty (cluster open) for the whole app recreation, which takes minutes. If the app create fails the
+cluster stays open until the next apply. Temporary rules of running jobs are dropped, so those jobs
+fail and are re-run. An app recreation on prod is an owner-approved event.
+
 Design: `docs/design/database-trusted-sources.md`. Tests: `database-trusted-sources.tftest.hcl`.

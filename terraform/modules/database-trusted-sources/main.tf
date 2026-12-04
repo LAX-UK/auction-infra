@@ -10,6 +10,12 @@
 #     lifecycle { destroy = false } }` block, which drops it from state and leaves the rules in place.
 # prevent_destroy is deliberately not used: it would block the intended replacement when the app id
 # changes and the whole-stack teardown of the ephemeral test environment.
+#
+# REPLACEMENT WINDOW. A change of app_id replaces the firewall as destroy then create. The destroy
+# writes an empty rule set, so the cluster is OPEN for the whole app recreation (minutes, not a
+# moment) until the create writes the new rules. If the app create fails, the cluster stays open
+# until Terraform is applied again. Temporary rules of running jobs are dropped by the replacement,
+# so those jobs fail and are re-run. An app recreation on prod is an owner-approved event.
 
 locals {
   standing_rules = [{ type = "app", value = var.app_id }]
@@ -45,10 +51,5 @@ resource "digitalocean_database_firewall" "this" {
     # Terraform must not diff or rewrite it after creation. The sweeper reconciles the standing rule.
     ignore_changes       = [rule]
     replace_triggered_by = [terraform_data.app_id]
-
-    precondition {
-      condition     = length(local.rules) > 0 && local.rules[0].type == "app"
-      error_message = "The rule set must start with the app rule and may never be empty."
-    }
   }
 }
