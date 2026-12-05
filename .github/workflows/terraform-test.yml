@@ -50,6 +50,18 @@ jobs:
           set -euo pipefail
           terraform fmt -check account-component.tftest.hcl cutover_settings.tf subject_exports.tf ../../modules/digitalocean-app/outputs.tf
           terraform test -filter=account-component.tftest.hcl
+      - name: Database firewalls stay off (test stack)
+        if: matrix.env == 'test'
+        working-directory: terraform/ephemeral/test
+        run: |
+          set -euo pipefail
+          terraform fmt -check trusted_sources.tf variables.tf
+          for name in postgres_trusted_sources redis_trusted_sources; do
+            block=$(awk -v n="module \"$name\"" '$0 ~ n {f=1} f {print} f && /^}/ {exit}' trusted_sources.tf)
+            echo "$block" | grep -Eq '^[[:space:]]*enabled[[:space:]]*=[[:space:]]*false$' || { echo "module.$name must stay enabled = false until it is switched on deliberately" >&2; exit 1; }
+          done
+          grep -Eq '^variable "bootstrap_trusted_ips"' variables.tf
+          awk '/^variable "bootstrap_trusted_ips"/ {f=1} f && /sensitive[[:space:]]*=[[:space:]]*true/ {ok=1} f && /^}/ {exit} END {exit !ok}' variables.tf
       - name: Internal service URL contract
         if: matrix.env == 'test'
         working-directory: terraform/ephemeral/test

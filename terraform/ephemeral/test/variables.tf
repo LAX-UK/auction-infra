@@ -1084,3 +1084,10 @@ variable "atg_sso_return_hosts" {
   default     = "auctions.lax.bid"
   description = "Comma-separated hosts a white-label sign-in may return to and a sign-out may go back to."
 }
+
+variable "bootstrap_trusted_ips" {
+  type        = list(string)
+  default     = []
+  sensitive   = true
+  description = "Address of the job that creates the database firewalls, so it keeps access after its own apply. Used at creation only. Empty means none. Has no effect while the firewalls are switched off."
+}
