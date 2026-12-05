@@ -129,6 +129,12 @@ The bucket has versioning on, so the rule also expires old versions of plan obje
       "Expiration": {"Days": 30},
       "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
       "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    },
+    {
+      "ID": "clean-expired-delete-markers",
+      "Status": "Enabled",
+      "Filter": {"Prefix": ""},
+      "Expiration": {"ExpiredObjectDeleteMarker": true}
     }
   ]
 }
@@ -142,7 +148,17 @@ EP=https://lon1.digitaloceanspaces.com
 aws s3api get-bucket-lifecycle-configuration --bucket lax-tf-state --endpoint-url "$EP"   # expect NoSuchLifecycleConfiguration
 aws s3api put-bucket-lifecycle-configuration --bucket lax-tf-state --endpoint-url "$EP" \
   --lifecycle-configuration file://plans-lifecycle.json
-aws s3api get-bucket-lifecycle-configuration --bucket lax-tf-state --endpoint-url "$EP"   # confirm six rules
+aws s3api get-bucket-lifecycle-configuration --bucket lax-tf-state --endpoint-url "$EP"   # confirm seven rules
 ```
 
-The rule only matches `*/plans/` objects. If a workflow later stores plans under another prefix, add a rule for it.
+If the first `get` returns existing rules, do not put the file as is: add the six `expire-plans-*` rules and the delete-marker rule to that existing `Rules` array, keep every existing rule unchanged, and put the merged result.
+
+If the put fails on a checksum error, retry the same command with `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` set (AWS CLI 2.23 and later against S3-compatible stores). If Spaces rejects the `Filter` form, use the top-level `Prefix` form for each rule instead:
+
+```json
+{"ID": "expire-plans-ephemeral-test", "Status": "Enabled", "Prefix": "ephemeral-test/plans/", "Expiration": {"Days": 30}, "NoncurrentVersionExpiration": {"NoncurrentDays": 1}, "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}}
+```
+
+The seventh rule, `clean-expired-delete-markers`, is optional. S3 does not allow `ExpiredObjectDeleteMarker` next to `Days` in one rule, so it is a separate rule. It removes only delete markers that no longer have versions behind them, so it can never remove data; because of that it covers the whole bucket rather than six prefixes. Leave it out if Spaces rejects it.
+
+The plan-expiry rules only match `*/plans/` objects. If a workflow later stores plans under another prefix, add a rule for it.

@@ -61,7 +61,7 @@ jobs:
             echo "$block" | grep -Eq '^[[:space:]]*enabled[[:space:]]*=[[:space:]]*false$' || { echo "module.$name must stay enabled = false until it is switched on deliberately" >&2; exit 1; }
           done
           grep -Eq '^variable "bootstrap_trusted_ips"' variables.tf
-          awk '/^variable "bootstrap_trusted_ips"/ {f=1} f && /sensitive[[:space:]]*=[[:space:]]*true/ {ok=1} END {exit !ok}' variables.tf
+          awk '/^variable "bootstrap_trusted_ips"/ {f=1} f && /sensitive[[:space:]]*=[[:space:]]*true/ {ok=1} f && /^}/ {exit} END {exit !ok}' variables.tf
       - name: Internal service URL contract
         if: matrix.env == 'test'
         working-directory: terraform/ephemeral/test
