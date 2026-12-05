@@ -20,8 +20,12 @@
 locals {
   standing_rules = [{ type = "app", value = var.app_id }]
 
-  # Bootstrap addresses are plain /32 hosts; DigitalOcean stores them as given.
-  bootstrap_rules = [for ip in var.bootstrap_trusted_ips : { type = "ip_addr", value = ip }]
+  # Bootstrap addresses are plain /32 hosts; DigitalOcean stores them as given. The variable is
+  # sensitive so the runner address stays out of plan text. Terraform refuses a sensitive value as
+  # dynamic-block for_each, so iterate over positions instead: only the number of addresses (not the
+  # addresses) is made visible with nonsensitive(), and each address keeps its sensitive mark.
+  bootstrap_count = nonsensitive(length(var.bootstrap_trusted_ips))
+  bootstrap_rules = [for i in range(local.bootstrap_count) : { type = "ip_addr", value = var.bootstrap_trusted_ips[i] }]
 
   rules = concat(local.standing_rules, local.bootstrap_rules)
 }

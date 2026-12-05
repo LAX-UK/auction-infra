@@ -22,6 +22,7 @@ variable "app_id" {
 variable "bootstrap_trusted_ips" {
   type        = list(string)
   default     = []
+  sensitive   = true
   description = "Address of the job that creates the firewall, so it keeps access after its own apply. Single IPv4 addresses (optionally /32) only. Used at creation only: later changes are ignored."
 
   validation {

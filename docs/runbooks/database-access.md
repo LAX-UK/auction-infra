@@ -70,3 +70,79 @@ scripts/db-access break-glass test --open --confirm-open-all
 - `break-glass <env> --restore-app` skips clusters that have no rules (not restricted yet) and says so. Name the engine (`break-glass test valkey --restore-app`) or add `--include-unrestricted` to restrict one on purpose.
 - `--open` removes address and other rules first and app rules last, so a failure part way never locks the app out.
 - A failed read of the rule list stops the script; it is never treated as "no rule".
+
+## Plan text retention (owner applies once)
+
+The workflows store Terraform plan text under `<state-key>/plans/` in the private state bucket `lax-tf-state`. The bucket is created by hand with `doctl` (`terraform/BOOTSTRAP.md`, section 2) and is not managed by Terraform, so its retention rule is applied by hand too. Plans can mention cluster and app ids, so they expire after 30 days. State files (`<state-key>/terraform.tfstate`) are outside these prefixes and are not touched.
+
+State keys with a plans prefix: `persistent-test`, `persistent-prod`, `ephemeral-test`, `ephemeral-prod`, `sentry-test`, `sentry-prod`.
+
+The bucket has versioning on, so the rule also expires old versions of plan objects. Save as `plans-lifecycle.json`:
+
+```json
+{
+  "Rules": [
+    {
+      "ID": "expire-plans-persistent-test",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "persistent-test/plans/"},
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    },
+    {
+      "ID": "expire-plans-persistent-prod",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "persistent-prod/plans/"},
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    },
+    {
+      "ID": "expire-plans-ephemeral-test",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "ephemeral-test/plans/"},
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    },
+    {
+      "ID": "expire-plans-ephemeral-prod",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "ephemeral-prod/plans/"},
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    },
+    {
+      "ID": "expire-plans-sentry-test",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "sentry-test/plans/"},
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    },
+    {
+      "ID": "expire-plans-sentry-prod",
+      "Status": "Enabled",
+      "Filter": {"Prefix": "sentry-prod/plans/"},
+      "Expiration": {"Days": 30},
+      "NoncurrentVersionExpiration": {"NoncurrentDays": 1},
+      "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 1}
+    }
+  ]
+}
+```
+
+Apply with the Spaces access key of the state bucket (`tf-state-rw`; the key must be allowed to change bucket configuration). Setting a lifecycle configuration replaces the existing one, so read it first and merge if it is not empty:
+
+```sh
+export AWS_ACCESS_KEY_ID=<spaces key id> AWS_SECRET_ACCESS_KEY=<spaces secret>
+EP=https://lon1.digitaloceanspaces.com
+aws s3api get-bucket-lifecycle-configuration --bucket lax-tf-state --endpoint-url "$EP"   # expect NoSuchLifecycleConfiguration
+aws s3api put-bucket-lifecycle-configuration --bucket lax-tf-state --endpoint-url "$EP" \
+  --lifecycle-configuration file://plans-lifecycle.json
+aws s3api get-bucket-lifecycle-configuration --bucket lax-tf-state --endpoint-url "$EP"   # confirm six rules
+```
+
+The rule only matches `*/plans/` objects. If a workflow later stores plans under another prefix, add a rule for it.

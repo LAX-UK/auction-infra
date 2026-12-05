@@ -198,3 +198,17 @@ run "public_address_just_outside_private_ranges_is_accepted" {
     error_message = "public addresses next to private ranges must be accepted"
   }
 }
+
+run "bootstrap_addresses_stay_out_of_plan_text" {
+  command = plan
+
+  variables {
+    enabled               = true
+    bootstrap_trusted_ips = ["198.51.100.7"]
+  }
+
+  assert {
+    condition     = issensitive(var.bootstrap_trusted_ips) && issensitive(output.rules) && issensitive(output.bootstrap_rules)
+    error_message = "the runner address must be marked sensitive in the variable and in every output that carries it"
+  }
+}
