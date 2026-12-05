@@ -64,3 +64,16 @@ export function parseClusters(json) {
     };
   });
 }
+
+export function parseEnvironment(value) {
+  const environment = (value ?? "").trim();
+  if (!ENVIRONMENTS.has(environment)) {
+    throw new Error(`DB_ACCESS_ENVIRONMENT must be test or prod, got "${value ?? ""}"`);
+  }
+  return environment;
+}
+
+// Each environment holds its own token, so a run only touches its own clusters.
+export function clustersForEnvironment(clusters, environment) {
+  return clusters.filter((cluster) => cluster.environment === environment);
+}

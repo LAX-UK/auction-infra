@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { parseClusters, parseMode, parseStaleAfterMs } from "./config.mjs";
+import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs } from "./config.mjs";
 
 const entry = {
   environment: "test",
@@ -37,5 +37,18 @@ describe("config", () => {
     assert.throws(() => parseClusters(JSON.stringify([{ ...entry, cluster_id: "x" }])));
     assert.throws(() => parseClusters(JSON.stringify([{ ...entry, environment: "dev" }])));
     assert.throws(() => parseClusters(JSON.stringify([entry, entry])));
+  });
+
+  it("keeps only the clusters of the run's environment", () => {
+    const prod = { ...entry, environment: "prod", cluster_id: "5e9b6eb7-25fc-4e29-9ebb-ad343b161918" };
+    const clusters = parseClusters(JSON.stringify([entry, prod]));
+    assert.deepEqual(clustersForEnvironment(clusters, "prod").map((c) => c.environment), ["prod"]);
+    assert.equal(clustersForEnvironment(clusters, "test").length, 1);
+  });
+
+  it("requires a known environment", () => {
+    assert.equal(parseEnvironment(" prod "), "prod");
+    assert.throws(() => parseEnvironment(undefined), /test or prod/);
+    assert.throws(() => parseEnvironment("dev"));
   });
 });

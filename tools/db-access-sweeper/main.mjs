@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { createDigitalOceanApi, createGithubIssues } from "./adapters.mjs";
-import { parseClusters, parseMode, parseStaleAfterMs } from "./config.mjs";
+import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs } from "./config.mjs";
 import { LABEL } from "./report.mjs";
 import { sweepAll } from "./run.mjs";
 
@@ -19,14 +19,18 @@ function skip(message) {
 async function main() {
   // Safe to merge before the token exists: nothing runs and the job succeeds.
   if (!env.DIGITALOCEAN_DB_ACCESS_TOKEN) {
-    return skip("DIGITALOCEAN_DB_ACCESS_TOKEN is not set, so the sweeper has nothing to do yet.");
+    return skip("DIGITALOCEAN_DB_ACCESS_TOKEN is not set in the environment, so the sweeper has nothing to do yet.");
   }
   if (!env.DB_ACCESS_CLUSTERS) {
     return skip("DB_ACCESS_CLUSTERS is not set, so there are no clusters to check yet.");
   }
 
   const mode = parseMode(env.DB_ACCESS_SWEEPER_MODE);
-  const clusters = parseClusters(env.DB_ACCESS_CLUSTERS);
+  const environment = parseEnvironment(env.DB_ACCESS_ENVIRONMENT);
+  const clusters = clustersForEnvironment(parseClusters(env.DB_ACCESS_CLUSTERS), environment);
+  if (clusters.length === 0) {
+    return skip(`DB_ACCESS_CLUSTERS lists no ${environment} clusters, so there is nothing to check yet.`);
+  }
   const staleAfterMs = parseStaleAfterMs(env.DB_ACCESS_STALE_AFTER_HOURS);
 
   const { results, failures } = await sweepAll({
@@ -41,7 +45,7 @@ async function main() {
     log: (line) => console.log(line),
   });
 
-  summary(`Sweeper mode: ${mode}. Clusters checked: ${results.length}. Failures: ${failures.length}.`);
+  summary(`Sweeper environment: ${environment}. Mode: ${mode}. Clusters checked: ${results.length}. Failures: ${failures.length}.`);
   if (failures.length > 0) {
     for (const f of failures) console.log(`::error::${f.cluster}: ${f.message}`);
     process.exitCode = 1;
