@@ -10,8 +10,13 @@ name: Database access sweeper
 #
 # Cost: a run bills at least one Actions minute, so 48 runs a day is about
 # 1,440 minutes a month on the private repo (the Team plan includes 3,000).
-# Until DIGITALOCEAN_DB_ACCESS_TOKEN exists each run ends within seconds after
-# a notice; disable the workflow in the Actions tab to stop the minutes.
+# The token is stored per GitHub environment (one token per environment), so the
+# sweeper runs once per environment and each run only checks that environment's
+# clusters. Until a token exists in an environment its run ends within seconds
+# after a notice; disable the workflow in the Actions tab to stop the minutes.
+# Neither environment has required reviewers or branch rules, so scheduled
+# runs are not held for approval. Adding a required reviewer to prod would block
+# its scheduled run; remove prod from the matrix first if that is ever needed.
 
 on:
   schedule:
@@ -22,14 +27,19 @@ permissions:
   contents: read
   issues: write
 
-concurrency:
-  group: database-access-sweeper
-  cancel-in-progress: false
-
 jobs:
   sweep:
+    name: sweep (${{ matrix.environment }})
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    environment: ${{ matrix.environment }}
+    strategy:
+      fail-fast: false
+      matrix:
+        environment: [test, prod]
+    concurrency:
+      group: database-access-sweeper-${{ matrix.environment }}
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,6 +48,7 @@ jobs:
       - name: Sweep trusted sources
         env:
           DIGITALOCEAN_DB_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_DB_ACCESS_TOKEN }}
+          DB_ACCESS_ENVIRONMENT: ${{ matrix.environment }}
           DB_ACCESS_CLUSTERS: ${{ vars.DB_ACCESS_CLUSTERS }}
           DB_ACCESS_SWEEPER_MODE: ${{ vars.DB_ACCESS_SWEEPER_MODE }}
           DB_ACCESS_STALE_AFTER_HOURS: ${{ vars.DB_ACCESS_STALE_AFTER_HOURS }}

@@ -6,7 +6,7 @@ Short operating notes for the design in `docs/design/database-trusted-sources.md
 
 | Name | Kind | Purpose |
 |---|---|---|
-| `DIGITALOCEAN_DB_ACCESS_TOKEN` | secret of this repo | Narrow token (database read and update). Created by the owner. |
+| `DIGITALOCEAN_DB_ACCESS_TOKEN` | secret of each GitHub environment (`test`, `prod`) | Narrow token (database read and update), one per environment. Created by the owner. A repository-level secret is not seen by the sweeper. |
 | `DB_ACCESS_CLUSTERS` | repository variable | JSON list of clusters, copied from the Terraform outputs `postgres_cluster_id`, `redis_cluster_id` and `app_id` |
 | `DB_ACCESS_SWEEPER_MODE` | repository variable | Empty or `report` (default): issues only. `enforce`: also removes stale address rules |
 | `DB_ACCESS_STALE_AFTER_HOURS` | repository variable | Optional, default 3, minimum 2.5 (door-opening jobs run for up to 150 minutes); a lower value fails the run |
@@ -29,7 +29,8 @@ The variable is copied by hand, so it goes stale. Refresh it from the stack's Te
 
 `.github/workflows/database-access-sweeper.yml` runs every 30 minutes (and by hand).
 
-- Without the token secret, or without `DB_ACCESS_CLUSTERS`, it prints a notice and succeeds.
+- It runs once per environment (`test`, `prod`); each run uses that environment's token and only checks the `DB_ACCESS_CLUSTERS` entries for that environment.
+- Without the token secret in the environment, without `DB_ACCESS_CLUSTERS`, or with no entries for the environment, the run prints a notice and succeeds (prod has no token yet).
 - Each cluster gets one issue labelled `db-access`, kept up to date and closed when the cluster is clean. Prod address rules are also recorded once each on a rolling "Prod database access log" issue.
 - Report mode never writes to a cluster. Enforce mode removes address rules older than the limit by rule id, restores a missing app rule, never writes an empty list, and verifies each write by re-reading. A cluster with no rules at all is only reported.
 - Cost: about 1,440 Actions minutes a month once running.
