@@ -491,6 +491,7 @@ locals {
         { key = "ATG_PLATFORM_CODE", value = var.atg_platform_code, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_INCREMENT_SET_ID", value = var.atg_increment_set_id, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_DEFAULT_CATEGORY", value = var.atg_default_category, type = "GENERAL", scope = "RUN_TIME" },
+        { key = "ATG_ARTIST_PLACEMENT", value = var.atg_artist_placement, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_LISTING_PRIVATE", value = var.atg_listing_private, type = "GENERAL", scope = "RUN_TIME" }
       ], local.cutover_env.worker)
     },
