@@ -704,6 +704,16 @@ variable "atg_default_category" {
   description = "ATG CategoryName sent on each auction listing."
 }
 
+variable "atg_artist_placement" {
+  type        = string
+  default     = "description"
+  description = "Where the artist's name goes on ATG lots: description, title_prefix (title only) or title_and_description."
+  validation {
+    condition     = contains(["description", "title_prefix", "title_and_description"], var.atg_artist_placement)
+    error_message = "atg_artist_placement must be \"description\", \"title_prefix\" or \"title_and_description\"."
+  }
+}
+
 variable "atg_listing_private" {
   type        = string
   default     = "true"
