@@ -492,7 +492,9 @@ locals {
         { key = "ATG_INCREMENT_SET_ID", value = var.atg_increment_set_id, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_DEFAULT_CATEGORY", value = var.atg_default_category, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ATG_ARTIST_PLACEMENT", value = var.atg_artist_placement, type = "GENERAL", scope = "RUN_TIME" },
-        { key = "ATG_LISTING_PRIVATE", value = var.atg_listing_private, type = "GENERAL", scope = "RUN_TIME" }
+        { key = "ATG_LISTING_PRIVATE", value = var.atg_listing_private, type = "GENERAL", scope = "RUN_TIME" },
+        # Staff-sent seller payouts create their Stripe transfers in the worker: the same key the api uses.
+        { key = "STRIPE_SECRET_KEY", value = var.stripe_secret_key, type = "SECRET", scope = "RUN_TIME" }
       ], local.cutover_env.worker)
     },
     {
