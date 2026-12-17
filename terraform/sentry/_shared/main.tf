@@ -140,6 +140,13 @@ locals {
       max_runtime    = 30
       timezone       = "UTC"
     }
+    # Held enquiry email purge, daily 03:40 London (ENQUIRY_QUARANTINE_PURGE_PATTERN).
+    purge-enquiry-inbound-quarantine = {
+      schedule       = "40 3 * * *"
+      checkin_margin = 30
+      max_runtime    = 30
+      timezone       = "Europe/London"
+    }
     # Zoho listing sale-start pass, every 15 minutes (SALE_START_PASS_INTERVAL_MS).
     zoho-listing-sale-start = {
       schedule       = "*/15 * * * *"
