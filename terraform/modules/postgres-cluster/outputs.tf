@@ -15,3 +15,17 @@ output "ca_certificate" {
   value     = data.digitalocean_database_ca.this.certificate
   sensitive = true
 }
+
+# Private-network (VPC) connection details. These resolve only from inside the cluster's VPC.
+output "private_host" { value = digitalocean_database_cluster.this.private_host }
+output "private_network_uuid" { value = digitalocean_database_cluster.this.private_network_uuid }
+output "private_uri" {
+  # Provider-built URI for the doadmin user against defaultdb, over the private host.
+  value     = digitalocean_database_cluster.this.private_uri
+  sensitive = true
+}
+output "owner_private_uri" {
+  # Same as owner_uri (doadmin, against the auction database) but using the private host.
+  value     = "postgresql://${digitalocean_database_cluster.this.user}:${urlencode(digitalocean_database_cluster.this.password)}@${digitalocean_database_cluster.this.private_host}:${digitalocean_database_cluster.this.port}/${digitalocean_database_db.auction.name}?sslmode=require"
+  sensitive = true
+}

@@ -16,6 +16,11 @@ variable "github_repo" {
   default     = ""
   description = "GitHub slug owner/repo for App Platform github source. Empty parses repository_clone_url or defaults to LAX-UK/monorepo."
 }
+variable "vpc_id" {
+  type        = string
+  default     = null
+  description = "UUID of a VPC to attach the app to for private networking. Null (default) leaves the app off the VPC and the spec unchanged. The VPC must be in the datacenter the app region maps to (lon -> lon1). Cannot be combined with dedicated egress IPs. Any change redeploys the app."
+}
 variable "branch" {
   type = string
 }

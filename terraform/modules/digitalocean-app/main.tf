@@ -69,6 +69,15 @@ resource "digitalocean_app" "this" {
     name   = var.name
     region = var.region
 
+    # Optional private networking. Null (default) renders no vpc block, so the spec is unchanged.
+    # The app can only join a VPC in its mapped datacenter (region "lon" maps to lon1).
+    dynamic "vpc" {
+      for_each = var.vpc_id == null ? [] : [var.vpc_id]
+      content {
+        id = vpc.value
+      }
+    }
+
     dynamic "service" {
       for_each = local.services
 
