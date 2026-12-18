@@ -1124,3 +1124,13 @@ variable "postmark_inbound_webhook_basic_auth" {
   sensitive   = true
   description = "POSTMARK_INBOUND_WEBHOOK_BASIC_AUTH on the test api: user:password Postmark sends on /webhooks/postmark/inbound; not the delivery webhook's."
 }
+
+variable "cookie_name_prefix" {
+  type        = string
+  default     = "lax-test-"
+  description = "Prefix for first-party cookie names on test (monorepo #2186). Must equal vars.COOKIE_NAME_PREFIX on the GitHub test environment, which the Next.js images are built with. Empty turns it off."
+  validation {
+    condition     = var.cookie_name_prefix == "" || can(regex("^[A-Za-z0-9][A-Za-z0-9-]*-$", var.cookie_name_prefix))
+    error_message = "cookie_name_prefix must be letters, digits and hyphens, start with a letter or digit and end with a hyphen."
+  }
+}
