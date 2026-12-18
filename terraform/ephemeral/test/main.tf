@@ -207,6 +207,14 @@ locals {
     { key = "SOF_APPROVAL_VALIDITY_DAYS", value = var.sof_approval_validity_days, type = "GENERAL", scope = "RUN_TIME" },
   ]
 
+  # Test cookies get their own names so a browser signed in to live and test keeps both sessions
+  # apart (monorepo #2186). Every service that reads or writes first-party cookies gets the same
+  # value; the Next.js images get it at build time too (build-images.yml, vars.COOKIE_NAME_PREFIX
+  # on the GitHub test environment), and each app refuses to start if the two differ.
+  cookie_name_prefix_env = var.cookie_name_prefix == "" ? [] : [
+    { key = "COOKIE_NAME_PREFIX", value = var.cookie_name_prefix, type = "GENERAL", scope = "RUN_TIME" },
+  ]
+
   # Email env shared by api / auth / worker. POSTMARK_SERVER_TOKEN is enforced by the app-side
   # superRefine when EMAIL_PROVIDER=postmark; with provider=console it can be empty.
   email_common_env = [
@@ -338,7 +346,7 @@ locals {
       health_check_path = "/api/health"
       domain            = local.domain.web
       primary_domain    = true
-      env = concat(local.common_secret_env, local.sentry_env_for["web"], [
+      env = concat(local.cookie_name_prefix_env, local.common_secret_env, local.sentry_env_for["web"], [
         { key = "NEXT_PUBLIC_API_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "NEXT_PUBLIC_WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         # Product bar and footer links: an unset product is omitted in production builds.
@@ -474,7 +482,7 @@ locals {
       health_check_period_seconds        = 15
       domain                             = local.domain.auth
       primary_domain                     = false
-      env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
+      env = concat(local.cookie_name_prefix_env, local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
         { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
@@ -534,7 +542,7 @@ locals {
       health_check_path                  = "/health/ready"
       health_check_initial_delay_seconds = 30
       health_check_period_seconds        = 10
-      env = concat([
+      env = concat(local.cookie_name_prefix_env, [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
@@ -567,7 +575,7 @@ locals {
       health_check_path                  = "/health/ready"
       health_check_initial_delay_seconds = 30
       health_check_period_seconds        = 10
-      env = concat([
+      env = concat(local.cookie_name_prefix_env, [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "DATABASE_URL", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_URL_SHOP", value = local.database_url_shop, type = "SECRET", scope = "RUN_TIME" },
@@ -668,7 +676,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.shop_admin
       primary_domain                     = true
-      env = concat([
+      env = concat(local.cookie_name_prefix_env, [
         # The staff product switcher asks Bid which tools the signed-in person may open.
         { key = "BID_API_INTERNAL_BASE_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
@@ -701,7 +709,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.account
       primary_domain                     = true
-      env = concat([
+      env = concat(local.cookie_name_prefix_env, [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_ISSUER_URL", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
@@ -734,7 +742,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.shop
       primary_domain                     = true
-      env = concat([
+      env = concat(local.cookie_name_prefix_env, [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
         # Public shop origin: ingress routes auth/commerce BFF paths to shop-identity on this host.
@@ -766,7 +774,7 @@ locals {
       health_check_period_seconds        = 10
       domain                             = local.domain.art
       primary_domain                     = true
-      env = concat([
+      env = concat(local.cookie_name_prefix_env, [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_TIME" },
         { key = "NODE_OPTIONS", value = "--max-old-space-size=768", type = "GENERAL", scope = "RUN_TIME" },
         # Names must match apps/art/src/env.server.ts (ART_IDENTITY_*), not the Shop storefront's SHOP_IDENTITY_*.
