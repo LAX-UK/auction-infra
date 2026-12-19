@@ -30,9 +30,10 @@ async function main() {
   // Optional secret: absent means no standing addresses (the app rule is expected). Never printed.
   const listed = parseClusters(env.DB_ACCESS_CLUSTERS);
   const standing = parseStandingIps(env.DB_ACCESS_STANDING_IPS, listed);
-  // Ask the runner to hide each address (and its /32 form) in logs before anything is swept. Masking
-  // is exact-match only: the sweeper itself never prints an address.
-  for (const addresses of standing.values()) {
+  // In GitHub Actions, ask the runner to hide each address (and its /32 form) in logs before anything
+  // is swept. Masking is exact-match only: the sweeper itself never prints an address. Elsewhere the
+  // mask command would print the address, so it is skipped.
+  for (const addresses of env.GITHUB_ACTIONS === "true" ? standing.values() : []) {
     for (const address of addresses) {
       const bare = normalizeAddress(address);
       console.log(`::add-mask::${bare}`);

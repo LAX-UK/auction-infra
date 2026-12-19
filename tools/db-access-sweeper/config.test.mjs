@@ -123,12 +123,12 @@ describe("config", () => {
 
 describe("isPrivateRuleAddress (rule side)", () => {
   it("accepts a private network with any /0-32 prefix, decided by the network address", () => {
-    for (const v of ["10.114.0.5", "10.114.0.5/32", "10.114.16.0/20", "10.114.0.0/24", "172.16.0.0/12", "192.168.1.0/24", " 192.168.0.7 "]) {
+    for (const v of ["10.114.0.5", "10.114.0.5/32", "10.114.16.0/20", "10.114.0.0/24", "172.16.0.0/12", "192.168.1.0/24", "10.0.0.0/8", "192.168.0.0/16", " 192.168.0.7 "]) {
       assert.equal(isPrivateRuleAddress(v), true, v);
     }
   });
   it("rejects public, wider-than-private and malformed values", () => {
-    for (const v of ["203.0.113.5/32", "203.0.113.0/24", "0.0.0.0/0", "10.0.0.0/33", "10.0.0.0/", "10.0.0.256", "172.32.0.0/16", "not-an-ip", "::1"]) {
+    for (const v of ["203.0.113.5/32", "203.0.113.0/24", "0.0.0.0/0", "10.0.0.0/33", "10.0.0.0/", "10.0.0.256", "172.32.0.0/16", "10.0.0.0/7", "172.16.0.0/11", "192.168.0.0/15", "not-an-ip", "::1"]) {
       assert.equal(isPrivateRuleAddress(v), false, v);
     }
   });
