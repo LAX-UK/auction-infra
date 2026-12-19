@@ -4,7 +4,7 @@
 #   db-access open   <test|prod> <postgres|valkey> [--reason TEXT] [--owner-approved] [--wait] [--address IP] [--yes]
 #   db-access close  <test|prod> <postgres|valkey> [--yes]
 #   db-access status <test|prod>
-#   db-access break-glass <test|prod> [engine] --restore-app [--include-unrestricted] [--reason TEXT] [--owner-approved] [--yes]
+#   db-access break-glass <test|prod> [engine] --restore-app [--app-rule] [--include-unrestricted] [--reason TEXT] [--owner-approved] [--yes]
 #   db-access break-glass <test|prod> --open --confirm-open-all [--reason TEXT] [--owner-approved] [--yes]
 #
 # When the app reaches its databases over the VPC, the standing rules are the
@@ -30,7 +30,7 @@ CONFIG_FILE="${DB_ACCESS_CLUSTERS_FILE:-$HOME/.config/lax-db-access/clusters.jso
 REPO="${DB_ACCESS_REPO:-LAX-UK/auction-infra}"
 PROD_LOG_TITLE="Prod database access log"
 
-INCLUDE_UNRESTRICTED=0 YES=0 REASON="" OWNER_APPROVED=0 WAIT=0 ADDRESS="" RESTORE_APP=0 OPEN_ALL=0 CONFIRM_OPEN_ALL=0
+INCLUDE_UNRESTRICTED=0 YES=0 REASON="" OWNER_APPROVED=0 WAIT=0 ADDRESS="" RESTORE_APP=0 APP_RULE_ONLY=0 OPEN_ALL=0 CONFIRM_OPEN_ALL=0
 
 die() { printf 'db-access: %s\n' "$*" >&2; exit 1; }
 info() { printf '%s\n' "$*"; }
@@ -131,9 +131,9 @@ JQDEFS
 has_private_host_rule() { printf '%s' "$1" | jq -e "$JQ_NET"' any(.[]; host_rule)' >/dev/null; }
 has_private_addr_rule() { printf '%s' "$1" | jq -e "$JQ_NET"' any(.[]; addr_rule)' >/dev/null; }
 
-# sanitize: drops every dotted-quad and every 10.x, 172.x or 192.x address from text
+# sanitize: drops every dotted-quad address (with an optional prefix) from text
 sanitize() {
-  sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]+)?/[address]/g; s/(10|172|192)\.[0-9][0-9.\/]*/[address]/g'
+  sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]+)?/[address]/g'
 }
 
 # read_egress <app-id>: sets EGRESS_JSON to the sorted JSON array of the app's
@@ -185,12 +185,12 @@ detect_address() {
 }
 
 valid_ipv4() {
-  local octet
-  [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
-  for octet in ${1//./ }; do
-    [ "$((10#$octet))" -le 255 ] || return 1
-  done
+  local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  [[ "$1" =~ ^$octet(\.$octet){3}$ ]]
 }
+
+# private_ipv4 <address>: 10/8, 172.16/12 or 192.168/16 (the sweeper keeps these)
+private_ipv4() { jq -en --arg a "$1" "$JQ_NET"' $a | priv_ip' >/dev/null; }
 
 operator_name() { git config user.name 2>/dev/null || id -un; }
 
@@ -236,6 +236,7 @@ cmd_open() {
   app="$(cluster_field "$env" "$engine" app_id)"
   addr="$(detect_address)"
   valid_ipv4 "$addr" || die "\"$addr\" is not an IPv4 address"
+  ! private_ipv4 "$addr" || die "a private address would be kept by the sweeper as an app egress rule; it cannot be opened as a temporary door"
 
   fetch_rules "$id"; rules="$RULES"
   if [ "$(printf '%s' "$rules" | jq 'length')" = 0 ]; then
@@ -326,7 +327,7 @@ cmd_status() {
            elif .type == "app" and .value == $app then "standing"
            else "unexpected" end)'
     if ! has_app_rule "$rules" "$app" && ! has_private_host_rule "$rules"; then
-      info "  warning: the standing app rule or app egress address rule is missing"
+      info "  warning: the standing app rule or app egress address rule is missing; check with: db-access break-glass $env --restore-app"
     fi
   done < <(env_engines "$env")
 }
@@ -336,6 +337,7 @@ cmd_break_glass() {
   check_env "$env"
   [ -z "$engine" ] || check_engine "$engine"
   [ "$RESTORE_APP$OPEN_ALL" != "00" ] || die "choose --restore-app or --open"
+  [ "$APP_RULE_ONLY$RESTORE_APP" != "10" ] || die "--app-rule goes with --restore-app"
   [ "$RESTORE_APP$OPEN_ALL" != "11" ] || die "choose one of --restore-app or --open, not both"
   require_prod_approval "$env"
   if [ "$RESTORE_APP" = 1 ]; then break_glass_restore "$env" "$engine"; else break_glass_open "$env" "$engine"; fi
@@ -371,10 +373,13 @@ break_glass_restore() {
     app="$(cluster_field "$env" "$engine" app_id)"
     fetch_rules "$id"
     # The app's own egress addresses need app read access in the operator's doctl
-    # context. When the app cannot be read: with private rules on the cluster stop,
-    # otherwise fall back to the app rule as before.
-    if ! read_egress "$app" && has_private_addr_rule "$RULES"; then
-      die "reading the app's egress addresses needs app read access in your own doctl context (${READ_ERR:-no detail}); nothing was changed on $env $engine"
+    # context. An unreadable app always stops here, whatever the cluster holds: the
+    # app rule alone does not admit an app on the VPC. --app-rule is the deliberate
+    # way out when the app cannot be read.
+    if [ "$APP_RULE_ONLY" = 1 ]; then
+      EGRESS_JSON="[]"
+    elif ! read_egress "$app"; then
+      die "reading the app's egress addresses needs app read access in your own doctl context (${READ_ERR:-no detail}); nothing was changed on $env $engine. If the app is not on the VPC, add the app rule without the read: --restore-app --app-rule"
     fi
     if standing_present "$RULES" "$app"; then
       if egress_mode; then info "$env $engine: the app egress address rules are already present."
@@ -391,6 +396,7 @@ break_glass_restore() {
       info "This will add the missing app egress address rule(s) (values not shown) on the $env $engine cluster."
     else
       info "This will add the app rule (app $app) on the $env $engine cluster."
+      [ "$APP_RULE_ONLY" != 1 ] || info "The app rule only admits an app that is not on the VPC."
     fi
     confirm "Add it?"
     done_ok=0
@@ -451,6 +457,7 @@ main() {
       --owner-approved) OWNER_APPROVED=1 ;;
       --wait) WAIT=1 ;;
       --restore-app) RESTORE_APP=1 ;;
+      --app-rule) APP_RULE_ONLY=1 ;;
       --open) OPEN_ALL=1 ;;
       --confirm-open-all) CONFIRM_OPEN_ALL=1 ;;
       --include-unrestricted) INCLUDE_UNRESTRICTED=1 ;;

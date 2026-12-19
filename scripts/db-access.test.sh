@@ -254,6 +254,19 @@ for v in 10.0.0.0 10.255.255.255 172.16.0.1 172.31.255.255 192.168.0.1 192.168.2
   expect_rc 0 "open with $v"; ok
 done
 
+# open refuses a private or malformed address as a temporary door
+for v in 10.114.0.9 172.16.0.1 192.168.1.1; do
+  reset; seed "$TEST_ID" "[$(app_rule "$APP")]"
+  run open test postgres --yes --address "$v"
+  expect_rc 1 "private address $v refused"; expect_out "cannot be opened as a temporary door" "message"; refute_out "$v" "address not echoed"
+  [ "$(rules_len "$TEST_ID")" = 1 ] || fail "nothing written"; ok
+done
+for v in 010.1.1.1 1.2.3.04 203.0.113.09; do
+  reset; seed "$TEST_ID" "[$(app_rule "$APP")]"
+  run open test postgres --yes --address "$v"
+  expect_rc 1 "leading zero $v refused"; expect_out "not an IPv4" "message"; ok
+done
+
 # status: no app read, values hidden, labels, never STALE for private rules
 reset; seed "$TEST_ID" "[$(old_rule e1 "$EG/32"),$(old_rule r1 10.114.0.0/20),$(old_rule p1 198.51.100.2/32),$(app_rule "$APP")]"; seed "$TEST_KV" '[]'
 run status test
@@ -286,11 +299,26 @@ for body in '[{"id":"APPID"}]' '[{"id":"APPID","vpc":{"egress_ips":[]}}]' '[{"id
   run break-glass test postgres --restore-app --yes
   expect_rc 0 "restore app-rule mode"; jq -e 'any(.[]; .type == "app")' "$FAKE_DIR/$TEST_ID.json" >/dev/null || fail "app rule restored"; ok
 done
-# app unreadable, no private rules: app-rule mode as before
+# app unreadable: always stop, whatever the cluster holds
 reset; seed "$TEST_ID" "[$(eg_rule e1 198.51.100.7)]"
 FAKE_FAIL_APP=1 run break-glass test postgres --restore-app --yes
-expect_rc 0 "restore with an unreadable app, no private rules"
-jq -e 'any(.[]; .type == "app")' "$FAKE_DIR/$TEST_ID.json" >/dev/null || fail "app rule restored"; ok
+expect_rc 1 "restore with an unreadable app, no private rules"; expect_out "--app-rule" "names the way out"
+[ "$(rules_len "$TEST_ID")" = 1 ] || fail "nothing written"; ok
+# after --open emptied the list, an unreadable app still writes nothing
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG")]"; seed "$TEST_KV" '[]'
+run break-glass test postgres --open --confirm-open-all --yes
+expect_rc 0 "open all first"
+FAKE_FAIL_APP=1 run break-glass test postgres --restore-app --yes
+expect_rc 1 "restore after open with an unreadable app"; [ "$(rules_len "$TEST_ID")" = 0 ] || fail "nothing written"; ok
+# --app-rule: adds the app rule without reading the app
+reset; seed "$TEST_ID" '[]'
+rm -f "$FAKE_DIR/apps.log"
+FAKE_FAIL_APP=1 run break-glass test postgres --restore-app --app-rule --yes
+expect_rc 0 "restore with --app-rule"; no_app_read "--app-rule"; expect_out "not on the VPC" "prompt"
+jq -e 'length == 1 and .[0].type == "app" and .[0].value == "'"$APP"'"' "$FAKE_DIR/$TEST_ID.json" >/dev/null || fail "app rule added"; ok
+run break-glass test postgres --app-rule --open --confirm-open-all --yes
+expect_rc 1 "--app-rule needs --restore-app"; ok
+
 # app unreadable, private rules present: stop, nothing changed, no address shown
 reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG")]"
 FAKE_FAIL_APP=1 run break-glass test postgres --restore-app --yes
@@ -308,7 +336,7 @@ for body in '' '[]' 'null' '[{"id":"other","vpc":{"egress_ips":["10.114.0.5"]}}]
 done
 reset; seed "$TEST_ID" "[$(eg_rule e1 198.51.100.7)]"; seed_app "$APP" 'null'
 run break-glass test postgres --restore-app --yes
-expect_rc 0 "null output, no private rules: app-rule mode"; ok
+expect_rc 1 "null output stops"; ok
 # a rejected write shows the reason without any address
 reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG")]"; seed_app "$APP" "$(app_with "$APP" "[\"$EG2\"]")"
 FAKE_FAIL_APPEND=1 run break-glass test postgres --restore-app --yes
