@@ -30,6 +30,7 @@ locals {
     zoho_mx_tertiary     = { name = "@", type = "MX", value = "mx3.zoho.eu", priority = 50, proxied = false, comment = "Zoho Mail EU inbound" }
     postmark_inbound_mx  = { name = "inbound", type = "MX", value = "inbound.postmarkapp.com", priority = 10, proxied = false, comment = "Postmark inbound: emailed replies to enquiries (inbound.lax.bid only; apex mail stays on Zoho)" }
     postmark_reply_mx    = { name = "reply", type = "MX", value = "inbound.postmarkapp.com", priority = 10, proxied = false, comment = "Postmark inbound for live: emailed replies to enquiries (reply.lax.bid only; inbound.lax.bid is test)" }
+    reply_spf            = { name = "reply", type = "TXT", value = "v=spf1 -all", proxied = false, comment = "reply.lax.bid only receives mail; nobody may send as it" }
     zoho_spf             = { name = "@", type = "TXT", value = "v=spf1 include:zohomail.eu ~all", proxied = false, comment = "Zoho Mail SPF for @lax.bid" }
     zoho_dkim            = { name = "zmail._domainkey", type = "TXT", value = "v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDA5/sNBc3Octb83NV7Dk2coky2nAWToQXeZZfKkbNMflcIMj5845FnqCDmGm4ArDzDT+sd/TEjO/uQ3+s0hWjkCsK6+frfzpHgbNMDpaxL6nLmslyc1bEN0DpIj2L2Ma0Pf8t7KRAlJDIuLeIR3GC6J8r58caQgx7yDNSBZP9HkwIDAQAB", proxied = false, comment = "Zoho Mail DKIM" }
     apex_dmarc           = { name = "_dmarc", type = "TXT", value = "v=DMARC1; p=none;", proxied = false, comment = "Apex DMARC for lax.bid (Mailchimp/mcsv.net onboarding)" }
