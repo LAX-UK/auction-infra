@@ -199,6 +199,33 @@ variable "postmark_webhook_basic_auth" {
   sensitive   = true
   description = "Basic Auth credential (user:password) Postmark uses to call /webhooks/postmark on apps/api."
 }
+variable "enquiry_inbound_replies_enabled" {
+  type        = bool
+  default     = false
+  description = "ENQUIRY_INBOUND_REPLIES_ENABLED on the prod api: file clients' emailed replies on their enquiry. Needs the three values below."
+}
+variable "enquiry_staff_replies_enabled" {
+  type        = bool
+  default     = false
+  description = "ENQUIRY_STAFF_REPLIES_ENABLED on the prod api: staff answer enquiries from Bid admin by email. Only takes effect while enquiry_inbound_replies_enabled is true."
+}
+variable "enquiry_reply_to_address" {
+  type        = string
+  default     = ""
+  description = "ENQUIRY_REPLY_TO_ADDRESS on the prod api: the Postmark inbound mailbox replies go to (replies@reply.lax.bid)."
+}
+variable "enquiry_reply_token_secret" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "ENQUIRY_REPLY_TOKEN_SECRET on the prod api: HMAC key for per-thread reply addresses, 32+ characters."
+}
+variable "postmark_inbound_webhook_basic_auth" {
+  type        = string
+  default     = ""
+  sensitive   = true
+  description = "POSTMARK_INBOUND_WEBHOOK_BASIC_AUTH on the prod api: user:password Postmark sends on /webhooks/postmark/inbound; not the delivery webhook's."
+}
 variable "email_unsubscribe_secret" {
   type        = string
   default     = ""
