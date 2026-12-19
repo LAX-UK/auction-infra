@@ -1125,6 +1125,11 @@ variable "enquiry_inbound_replies_enabled" {
   default     = false
   description = "ENQUIRY_INBOUND_REPLIES_ENABLED on the test api: file clients' emailed replies on their enquiry. Needs the three values below."
 }
+variable "enquiry_staff_replies_enabled" {
+  type        = bool
+  default     = false
+  description = "ENQUIRY_STAFF_REPLIES_ENABLED on the test api: staff answer enquiries from Bid admin by email. Only takes effect while enquiry_inbound_replies_enabled is true."
+}
 variable "enquiry_reply_to_address" {
   type        = string
   default     = ""
