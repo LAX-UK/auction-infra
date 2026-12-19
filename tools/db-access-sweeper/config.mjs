@@ -1,12 +1,17 @@
+import { IPV4, isPrivateAddress, normalizeAddress } from "./address.mjs";
+
 // Parses the cluster list from configuration. Cluster and app ids come from
 // the Terraform outputs (postgres_cluster_id, redis_cluster_id, app_id) and are
 // stored in the DB_ACCESS_CLUSTERS repository variable; nothing is hard-coded here.
+// The standing egress addresses are NOT in that variable (it is readable in plain text): they come
+// from the secret DB_ACCESS_STANDING_IPS, parsed by parseStandingIps below. Error messages name
+// positions and never echo a configured value.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENVIRONMENTS = new Set(["test", "prod"]);
 const ENGINES = new Set(["postgres", "valkey"]);
 
-const IPV4 = /^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\/32)?$/;
+export { normalizeAddress };
 export const MAX_STANDING_IPS = 5;
 
 export const DEFAULT_STALE_AFTER_HOURS = 3;
@@ -36,32 +41,53 @@ export function parseStaleAfterMs(hours) {
   return parsed * 3_600_000;
 }
 
-/** An address with and without "/32" is the same rule. */
-export const normalizeAddress = (value) => String(value).replace(/\/32$/, "");
-
 /**
- * The optional `standing_ips` (or `standingIps`) of a cluster: the app's VPC egress addresses that the
- * firewall trusts instead of the app rule. Error messages name the position, never the address.
- * Absent or empty means the app rule is expected, as before.
+ * DB_ACCESS_STANDING_IPS: a JSON object keyed by cluster id, each value an array of the app's VPC
+ * egress private addresses (at most 5 single RFC1918 IPv4 addresses, "x.x.x.x" or "x.x.x.x/32", no
+ * duplicates). Absent or blank means no standing addresses (the app rule is expected). Returns a Map
+ * of lower-case cluster id to the addresses as configured. Errors name the key's position and the
+ * address's position, never a value (cluster ids are checked, not echoed).
  */
-function parseStandingIps(entry, where) {
-  if (entry.standing_ips !== undefined && entry.standingIps !== undefined) {
-    throw new Error(`${where} must set standing_ips or standingIps, not both`);
+export function parseStandingIps(json, clusters = []) {
+  if (json === undefined || json === null || String(json).trim() === "") return new Map();
+  let raw;
+  try {
+    raw = JSON.parse(json);
+  } catch {
+    throw new Error("DB_ACCESS_STANDING_IPS is not valid JSON");
   }
-  const raw = entry.standing_ips ?? entry.standingIps;
-  if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw)) throw new Error(`${where}.standing_ips must be an array of strings`);
-  if (raw.length > MAX_STANDING_IPS) throw new Error(`${where}.standing_ips holds at most ${MAX_STANDING_IPS} addresses`);
-  const seen = new Set();
-  return raw.map((value, i) => {
-    if (typeof value !== "string" || !IPV4.test(value.trim())) {
-      throw new Error(`${where}.standing_ips[${i}] must be a single IPv4 address (x.x.x.x or x.x.x.x/32)`);
-    }
-    const address = normalizeAddress(value.trim());
-    if (seen.has(address)) throw new Error(`${where}.standing_ips[${i}] is listed twice`);
-    seen.add(address);
-    return value.trim();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error("DB_ACCESS_STANDING_IPS must be a JSON object keyed by cluster id");
+  }
+  const known = new Set(clusters.map((c) => c.clusterId));
+  const result = new Map();
+  Object.entries(raw).forEach(([key, list], k) => {
+    const where = `DB_ACCESS_STANDING_IPS key #${k + 1}`;
+    if (!UUID.test(key)) throw new Error(`${where} must be a cluster id (UUID)`);
+    const clusterId = key.toLowerCase();
+    if (!known.has(clusterId)) throw new Error(`${where} is not a cluster in DB_ACCESS_CLUSTERS`);
+    if (result.has(clusterId)) throw new Error(`${where} is listed twice`);
+    if (!Array.isArray(list)) throw new Error(`${where} must hold an array of strings`);
+    if (list.length > MAX_STANDING_IPS) throw new Error(`${where} holds at most ${MAX_STANDING_IPS} addresses`);
+    const seen = new Set();
+    const addresses = list.map((value, i) => {
+      if (typeof value !== "string" || !IPV4.test(value.trim())) {
+        throw new Error(`${where}[${i}] must be a single IPv4 address (x.x.x.x or x.x.x.x/32)`);
+      }
+      if (!isPrivateAddress(value)) throw new Error(`${where}[${i}] must be a private address (10/8, 172.16/12 or 192.168/16)`);
+      const address = normalizeAddress(value);
+      if (seen.has(address)) throw new Error(`${where}[${i}] is listed twice`);
+      seen.add(address);
+      return value.trim();
+    });
+    result.set(clusterId, addresses);
   });
+  return result;
+}
+
+/** The clusters with their standing addresses (empty when the secret has none for them). */
+export function withStandingIps(clusters, standing) {
+  return clusters.map((cluster) => ({ ...cluster, standingIps: standing.get(cluster.clusterId) ?? [] }));
 }
 
 export function parseClusters(json) {
@@ -78,6 +104,9 @@ export function parseClusters(json) {
   return raw.map((entry, index) => {
     const where = `DB_ACCESS_CLUSTERS[${index}]`;
     if (typeof entry !== "object" || entry === null) throw new Error(`${where} must be an object`);
+    if (entry.standing_ips !== undefined || entry.standingIps !== undefined) {
+      throw new Error(`${where} must not carry standing addresses: move them to the secret DB_ACCESS_STANDING_IPS`);
+    }
     const { environment, engine, cluster_id: clusterId, app_id: appId } = entry;
     if (!ENVIRONMENTS.has(environment)) throw new Error(`${where}.environment must be test or prod`);
     if (!ENGINES.has(engine)) throw new Error(`${where}.engine must be postgres or valkey`);
@@ -92,7 +121,7 @@ export function parseClusters(json) {
       clusterId: clusterId.toLowerCase(),
       appId: appId.toLowerCase(),
       expectLocked: entry.expect_locked === true,
-      standingIps: parseStandingIps(entry, where),
+      standingIps: [],
     };
   });
 }

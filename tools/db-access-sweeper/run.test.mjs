@@ -202,3 +202,38 @@ describe("standing addresses", () => {
     assert.equal(issues.list.find((i) => i.title === PROD_LOG_TITLE), undefined);
   });
 });
+
+describe("firewall holds private egress rules the sweeper has no standing addresses for", () => {
+  const old = "2026-01-01T00:00:00Z";
+  const egress = [addr("e1", "10.114.0.5", old), addr("e2", "10.114.0.6", old)];
+  const noIps = { ...CLUSTER, standingIps: [] };
+
+  it("enforce writes nothing, restores no app rule, and never prints the addresses", async () => {
+    const api = fakeApi(egress);
+    const issues = fakeIssues();
+    const lines = [];
+    await sweepCluster({ cluster: noIps, mode: "enforce", ...base, api, issues, log: (l) => lines.push(l) });
+    assert.equal(api.state.writes.length, 0);
+    assert.deepEqual(api.rules.map((r) => r.value), ["10.114.0.5", "10.114.0.6"]);
+    const body = issues.list[0].body;
+    assert.match(body, /private-range address rule that is not a configured standing address/);
+    assert.ok(!body.includes("10.114.0") && !lines.join("\n").includes("10.114.0"), "no address in the issue or the log");
+    assert.ok(!/restored/i.test(body));
+  });
+
+  it("enforce still removes a stale public door and keeps the egress rules", async () => {
+    const api = fakeApi([...egress, addr("door", "203.0.113.5/32", old)]);
+    await sweepCluster({ cluster: noIps, mode: "enforce", ...base, api, issues: fakeIssues() });
+    assert.deepEqual(api.rules.map((r) => r.value).sort(), ["10.114.0.5", "10.114.0.6"]);
+    assert.ok(!api.rules.some((r) => r.type === "app"));
+  });
+
+  it("logs a prod private-range rule on the access log without its value", async () => {
+    const prod = { ...noIps, environment: "prod", name: "lax-prod-postgres" };
+    const issues = fakeIssues();
+    await sweepCluster({ cluster: prod, mode: "report", ...base, api: fakeApi(egress), issues });
+    const log = issues.list.find((i) => i.title === PROD_LOG_TITLE);
+    assert.ok(log && log.comments.length === 2);
+    assert.ok(!JSON.stringify(log).includes("10.114.0"));
+  });
+});

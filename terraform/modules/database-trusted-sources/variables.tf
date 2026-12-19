@@ -22,7 +22,8 @@ variable "app_id" {
 variable "standing_ips" {
   type        = list(string)
   default     = []
-  description = "The app's VPC egress private addresses. When non-empty the standing rules are one ip_addr rule per address INSTEAD of the app rule; when empty the standing rule is the app rule. Single IPv4 addresses (x.x.x.x or x.x.x.x/32); private VPC ranges are allowed. At most 5, no duplicates. A change replaces the firewall (see the replacement window in main.tf)."
+  sensitive   = true
+  description = "The app's VPC egress private addresses. When non-empty the standing rules are one ip_addr rule per address INSTEAD of the app rule; when empty the standing rule is the app rule. Single private IPv4 addresses (10/8, 172.16/12 or 192.168/16; x.x.x.x or x.x.x.x/32). At most 5, no duplicates. Sensitive so the addresses stay out of logs. A change replaces the firewall (see the replacement window in main.tf)."
 
   validation {
     condition     = alltrue([for ip in var.standing_ips : can(regex("^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(/32)?$", ip))])
@@ -32,9 +33,9 @@ variable "standing_ips" {
   validation {
     condition = alltrue([
       for ip in var.standing_ips :
-      !can(regex("^(0\\.|127\\.|169\\.254\\.|22[4-9]\\.|2[3-5][0-9]\\.)", ip))
+      can(regex("^(10\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)", ip))
     ])
-    error_message = "standing_ips must not hold 0/8, loopback, link-local, multicast, reserved or broadcast addresses. Private VPC ranges are allowed."
+    error_message = "standing_ips must be private addresses: 10/8, 172.16/12 or 192.168/16."
   }
 
   validation {

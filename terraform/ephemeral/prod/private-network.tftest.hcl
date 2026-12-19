@@ -62,6 +62,11 @@ run "operator_paths_stay_public" {
   }
 
   assert {
+    condition     = can(regex("module \"postgres_rbac\" \\{[^}]*database_url_owner\\s*=\\s*module\\.postgres\\.owner_uri\\s", output.main_tf))
+    error_message = "module postgres_rbac runs on GitHub runners and must use module.postgres.owner_uri (the public URI)"
+  }
+
+  assert {
     condition     = can(regex("output \"redis_uri\" \\{[^}]*module\\.redis\\.uri", output.outputs_tf)) && !can(regex("private_(host|uri)", output.outputs_tf))
     error_message = "stack outputs used by CI must keep public hosts"
   }
@@ -89,5 +94,20 @@ run "database_firewalls_trust_the_egress_addresses_but_stay_off" {
   assert {
     condition     = can(regex("check \"app_private_network_clusters_share_a_vpc\"", output.trusted_sources_tf)) && can(regex("module\\.postgres\\.private_network_uuid\\s*==\\s*module\\.redis\\.private_network_uuid", output.trusted_sources_tf))
     error_message = "the stack must check that Postgres and Valkey share a VPC when app_private_network is on"
+  }
+
+  assert {
+    condition     = can(regex("variable \"app_egress_ips\" \\{[^}]*sensitive\\s*=\\s*true", output.variables_tf))
+    error_message = "app_egress_ips must be sensitive so the addresses stay out of logs"
+  }
+
+  assert {
+    condition     = can(regex("nonsensitive\\(length\\(var\\.app_egress_ips\\)\\)\\s*==\\s*0\\s*\\|\\|\\s*var\\.app_private_network", output.variables_tf))
+    error_message = "app_egress_ips may be non-empty only when app_private_network is true"
+  }
+
+  assert {
+    condition     = can(regex("standing_trusted_sources\" \\{\\s*value = \\{\\s*postgres = \\[for r in module\\.postgres_trusted_sources\\.standing_rule_summary : r\\]\\s*redis\\s*= \\[for r in module\\.redis_trusted_sources\\.standing_rule_summary : r\\]", output.outputs_tf)) && !can(regex("standing_rules", output.outputs_tf))
+    error_message = "standing_trusted_sources must stay a non-sensitive tuple built from the address-free summary, so a plan with defaults reports no change"
   }
 }

@@ -151,7 +151,43 @@ describe("standing addresses", () => {
 
   it("keeps the app rule behaviour when standing addresses are absent", () => {
     const noIps = { ...CLUSTER, standingIps: [] };
-    assert.deepEqual(kinds(classify({ cluster: noIps, rules: [addr("a", "10.114.0.5", "2026-12-04T11:59:00Z")], now: NOW, staleAfterMs: 3 * HOUR })), [FINDING.APP_RULE_MISSING]);
+    assert.deepEqual(kinds(classify({ cluster: noIps, rules: [addr("a", "198.51.100.5", "2026-12-04T11:59:00Z")], now: NOW, staleAfterMs: 3 * HOUR })), [FINDING.APP_RULE_MISSING]);
+  });
+
+  describe("private-range address rules that are not configured standing addresses", () => {
+    const old = "2026-01-01T00:00:00Z";
+    const egress = [addr("e1", "10.114.0.5", old), addr("e2", "10.114.0.6/32", old)];
+    const noIps = { ...CLUSTER, standingIps: [] };
+
+    it("are reported as unexpected, never stale, and the app rule is not reported missing", () => {
+      const findings = run(egress, noIps);
+      assert.deepEqual(kinds(findings), [FINDING.UNEXPECTED_RULE, FINDING.UNEXPECTED_RULE]);
+      assert.ok(!kinds(findings).includes(FINDING.STALE_ADDRESS));
+    });
+
+    it("are never removed and the app rule is not restored over them", () => {
+      const findings = run(egress, noIps);
+      const plan = planEnforcement({ cluster: noIps, rules: egress, findings });
+      assert.equal(plan.write, false);
+      assert.equal(plan.restoreApp, false);
+    });
+
+    it("are kept, with their ids, when a stale public door is removed next to them", () => {
+      const rules = [...egress, addr("door", "203.0.113.5/32", old)];
+      const plan = planEnforcement({ cluster: noIps, rules, findings: run(rules, noIps) });
+      assert.equal(plan.write, true);
+      assert.deepEqual(plan.remove.map((r) => r.uuid), ["door"]);
+      assert.deepEqual(plan.desired.map((d) => d.uuid).sort(), ["e1", "e2"]);
+      assert.equal(plan.restoreApp, false);
+    });
+
+    it("stay protected when the configured standing addresses differ", () => {
+      const other = { ...CLUSTER, standingIps: ["10.114.0.9"] };
+      const findings = run(egress, other);
+      const plan = planEnforcement({ cluster: other, rules: egress, findings });
+      assert.ok(plan.desired.some((d) => d.uuid === "e1") && plan.desired.some((d) => d.uuid === "e2"));
+      assert.deepEqual(plan.remove, []);
+    });
   });
 
   it("leaves standing addresses out of the prod access log", () => {

@@ -287,13 +287,50 @@ run "replace_trigger_follows_standing_ips" {
   }
 
   assert {
-    condition     = terraform_data.app_id[0].input == "10.114.0.5,10.114.0.6"
-    error_message = "the replace trigger must carry the sorted standing addresses so a changed list replaces the firewall"
+    condition     = terraform_data.app_id[0].input == sha256("10.114.0.5,10.114.0.6")
+    error_message = "the replace trigger must be the hash of the sorted standing addresses so a changed list replaces the firewall"
   }
 
   assert {
     condition     = terraform_data.app_id[0].input != "d8f9fadc-e218-4ab7-a30b-021ce9a36930"
     error_message = "the app id must not be the trigger while standing_ips is set"
+  }
+}
+
+run "replace_trigger_ignores_the_32_suffix_and_order" {
+  command = plan
+
+  variables {
+    enabled      = true
+    standing_ips = ["10.114.0.6/32", "10.114.0.5"]
+  }
+
+  assert {
+    condition     = terraform_data.app_id[0].input == sha256("10.114.0.5,10.114.0.6")
+    error_message = "x and x/32 are the same address: the trigger must hash the normalised, sorted list"
+  }
+}
+
+run "summary_output_holds_no_address" {
+  command = plan
+
+  variables {
+    enabled      = true
+    standing_ips = ["10.114.0.5", "10.114.0.6"]
+  }
+
+  assert {
+    condition     = jsonencode(output.standing_rule_summary) == jsonencode([{ type = "ip_addr", value = "standing address #1" }, { type = "ip_addr", value = "standing address #2" }])
+    error_message = "the summary must name addresses by position only"
+  }
+}
+
+run "summary_output_in_app_mode_is_the_app_rule" {
+  command = plan
+
+  assert {
+    condition     = jsonencode(output.standing_rule_summary) == jsonencode([{ type = "app", value = "d8f9fadc-e218-4ab7-a30b-021ce9a36930" }])
+    error_message = "with no standing_ips the summary must equal the app rule, as the stack output did before"
   }
 }
 
@@ -413,4 +450,37 @@ run "standing_ips_allow_every_private_range" {
     condition     = length(output.standing_rules) == 3
     error_message = "private VPC ranges must be accepted for standing_ips"
   }
+}
+
+run "standing_ip_public_address_is_refused" {
+  command = plan
+
+  variables {
+    enabled      = true
+    standing_ips = ["198.51.100.7"]
+  }
+
+  expect_failures = [var.standing_ips]
+}
+
+run "standing_ip_just_outside_172_16_is_refused" {
+  command = plan
+
+  variables {
+    enabled      = true
+    standing_ips = ["172.32.0.5"]
+  }
+
+  expect_failures = [var.standing_ips]
+}
+
+run "standing_ip_shared_address_space_is_refused" {
+  command = plan
+
+  variables {
+    enabled      = true
+    standing_ips = ["100.64.0.5"]
+  }
+
+  expect_failures = [var.standing_ips]
 }

@@ -3,8 +3,8 @@
 # Design: docs/design/database-trusted-sources.md (D1-D3, D10). Call this module at the stack root
 # after module.app so the cluster modules do not depend on the app.
 #
-# DESTROY TRAP. Deleting digitalocean_database_firewall sends an EMPTY rule set, which reopens the
-# cluster to the internet. Terraform destroys the resource whenever it disappears from the
+# DESTROY TRAP. Deleting digitalocean_database_firewall sends an EMPTY rule set: the firewall then
+# holds no rules. Terraform destroys the resource whenever it disappears from the
 # configuration, so never delete the module call to "turn it off". Use one of:
 #   - set enabled = false only on a cluster that is being destroyed in the same run, or
 #   - replace the module call with a `removed { from = module.<name>.digitalocean_database_firewall.this
@@ -23,13 +23,25 @@
 # STANDING IPS. When standing_ips is non-empty the standing rules are one ip_addr rule per address
 # INSTEAD of the app rule. The app id is then not part of the rules and does not trigger replacement.
 # Because ignore_changes = [rule] hides later edits of the list from Terraform, a changed list only
-# reaches the cluster through the replacement above.
+# reaches the cluster through the replacement above. The sweeper in enforce mode can also add a
+# missing standing address (it never removes one).
+#
+# The addresses are sensitive end to end so they stay out of plan and apply logs: only their count is
+# made visible (nonsensitive(length())), each address keeps its mark, and the replacement trigger is a
+# hash of the normalised, sorted list.
 
 locals {
-  use_standing_ips = length(var.standing_ips) > 0
+  # Only the number of standing addresses is made visible; each address keeps its sensitive mark.
+  standing_count   = nonsensitive(length(var.standing_ips))
+  use_standing_ips = local.standing_count > 0
 
-  # Address mode: one ip_addr rule per VPC egress address. Otherwise the single app rule, as before.
-  standing_rules = local.use_standing_ips ? [for ip in var.standing_ips : { type = "ip_addr", value = ip }] : [{ type = "app", value = var.app_id }]
+  # Address mode: one ip_addr rule per VPC egress address (iterating positions, as for the bootstrap
+  # addresses below). Otherwise the single app rule, as before.
+  standing_rules = local.use_standing_ips ? [for i in range(local.standing_count) : { type = "ip_addr", value = var.standing_ips[i] }] : [{ type = "app", value = var.app_id }]
+
+  # The same rules with no address in them: the app id (not a secret) in app rule mode, a position
+  # label per address in address mode. Safe for a root output and for plan text.
+  standing_rule_summary = local.use_standing_ips ? [for i in range(local.standing_count) : { type = "ip_addr", value = "standing address #${i + 1}" }] : [{ type = "app", value = var.app_id }]
 
   # Bootstrap addresses are plain /32 hosts; DigitalOcean stores them as given. The variable is
   # sensitive so the runner address stays out of plan text. Terraform refuses a sensitive value as
@@ -41,14 +53,15 @@ locals {
   rules = concat(local.standing_rules, local.bootstrap_rules)
 }
 
-# Changes whenever the standing rules' source changes: the app id in app rule mode, the sorted
-# address list in address mode. It forces the firewall to be replaced so a recreated app is not
+# Changes whenever the standing rules' source changes: the app id in app rule mode, a hash of the
+# normalised (no /32), sorted address list in address mode (a hash keeps the addresses out of state
+# diffs; "x" and "x/32" are the same address). It forces the firewall to be replaced so a recreated app is not
 # refused by a rule that still names the old app id, and so a new egress address set is written.
 # Replacement is destroy then create (never create_before_destroy: its late destroy would write the
 # empty set after the new rules). The resource keeps its name so existing state needs no move.
 resource "terraform_data" "app_id" {
   count = var.enabled ? 1 : 0
-  input = local.use_standing_ips ? join(",", sort(var.standing_ips)) : var.app_id
+  input = local.use_standing_ips ? sha256(join(",", sort([for ip in var.standing_ips : trimsuffix(ip, "/32")]))) : var.app_id
 }
 
 resource "digitalocean_database_firewall" "this" {

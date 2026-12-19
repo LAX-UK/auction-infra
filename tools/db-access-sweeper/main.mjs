@@ -1,6 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { createDigitalOceanApi, createGithubIssues } from "./adapters.mjs";
-import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs } from "./config.mjs";
+import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs, parseStandingIps, withStandingIps } from "./config.mjs";
 import { LABEL } from "./report.mjs";
 import { sweepAll } from "./run.mjs";
 
@@ -27,7 +27,9 @@ async function main() {
 
   const mode = parseMode(env.DB_ACCESS_SWEEPER_MODE);
   const environment = parseEnvironment(env.DB_ACCESS_ENVIRONMENT);
-  const clusters = clustersForEnvironment(parseClusters(env.DB_ACCESS_CLUSTERS), environment);
+  // Optional secret: absent means no standing addresses (the app rule is expected). Never printed.
+  const listed = parseClusters(env.DB_ACCESS_CLUSTERS);
+  const clusters = clustersForEnvironment(withStandingIps(listed, parseStandingIps(env.DB_ACCESS_STANDING_IPS, listed)), environment);
   if (clusters.length === 0) {
     return skip(`DB_ACCESS_CLUSTERS lists no ${environment} clusters, so there is nothing to check yet.`);
   }

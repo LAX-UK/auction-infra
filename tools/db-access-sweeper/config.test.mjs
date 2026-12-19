@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs } from "./config.mjs";
+import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs, parseStandingIps, withStandingIps } from "./config.mjs";
+import { isPrivateAddress, normalizeAddress } from "./address.mjs";
 
 const entry = {
   environment: "test",
@@ -31,33 +32,61 @@ describe("config", () => {
     assert.equal(c.name, "test valkey");
   });
 
-  it("has no standing addresses unless configured", () => {
-    assert.deepEqual(parseClusters(JSON.stringify([entry]))[0].standingIps, []);
-    assert.deepEqual(parseClusters(JSON.stringify([{ ...entry, standing_ips: [] }]))[0].standingIps, []);
+  const cid = entry.cluster_id;
+  const listed = () => parseClusters(JSON.stringify([entry]));
+  const standing = (value) => parseStandingIps(JSON.stringify(value), listed());
+
+  it("has no standing addresses unless the secret configures them", () => {
+    assert.deepEqual(listed()[0].standingIps, []);
+    for (const absent of [undefined, null, "", "  "]) assert.equal(parseStandingIps(absent, listed()).size, 0);
+    assert.deepEqual(withStandingIps(listed(), standing({}))[0].standingIps, []);
   });
 
-  it("reads standing addresses from standing_ips or standingIps", () => {
-    const ips = ["10.114.0.5", "10.114.0.6/32"];
-    assert.deepEqual(parseClusters(JSON.stringify([{ ...entry, standing_ips: ips }]))[0].standingIps, ips);
-    assert.deepEqual(parseClusters(JSON.stringify([{ ...entry, standingIps: ips }]))[0].standingIps, ips);
-    assert.throws(() => parseClusters(JSON.stringify([{ ...entry, standing_ips: ips, standingIps: ips }])), /not both/);
+  it("refuses standing addresses in DB_ACCESS_CLUSTERS, which is readable in plain text", () => {
+    assert.throws(() => parseClusters(JSON.stringify([{ ...entry, standing_ips: ["10.114.0.5"] }])), /DB_ACCESS_STANDING_IPS/);
+    assert.throws(() => parseClusters(JSON.stringify([{ ...entry, standingIps: [] }])), /DB_ACCESS_STANDING_IPS/);
   });
 
-  it("rejects bad standing addresses without echoing them", () => {
-    const bad = (standing_ips) => parseClusters(JSON.stringify([{ ...entry, standing_ips }]));
-    assert.throws(() => bad("10.114.0.5"), /array of strings/);
-    assert.throws(() => bad([5]), /standing_ips\[0\]/);
-    assert.throws(() => bad(["10.114.0.0/24"]), /standing_ips\[0\]/);
-    assert.throws(() => bad(["not-an-ip"]), /single IPv4/);
-    assert.throws(() => bad(["10.114.0.5", "10.114.0.5/32"]), /standing_ips\[1\] is listed twice/);
-    assert.throws(() => bad(["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.5", "10.0.0.6"]), /at most 5/);
-    for (const value of ["10.114.0.0/24", "not-an-ip"]) {
+  it("reads standing addresses by cluster id from DB_ACCESS_STANDING_IPS", () => {
+    const ips = ["10.114.0.5", "172.20.0.6/32", "192.168.1.7"];
+    const [c] = withStandingIps(listed(), standing({ [cid.toUpperCase()]: ips }));
+    assert.deepEqual(c.standingIps, ips);
+  });
+
+  it("rejects a bad secret without echoing any of it", () => {
+    const bad = (value) => () => standing(value);
+    assert.throws(() => parseStandingIps("{nope", listed()), /not valid JSON/);
+    assert.throws(bad([]), /JSON object keyed by cluster id/);
+    assert.throws(bad({ nope: [] }), /key #1 must be a cluster id/);
+    assert.throws(bad({ "11111111-1111-1111-1111-111111111111": [] }), /key #1 is not a cluster/);
+    assert.throws(bad({ [cid]: "10.114.0.5" }), /array of strings/);
+    assert.throws(bad({ [cid]: [5] }), /key #1\[0\]/);
+    assert.throws(bad({ [cid]: ["10.114.0.0/24"] }), /key #1\[0\] must be a single IPv4/);
+    assert.throws(bad({ [cid]: ["10.114.0.5", "10.114.0.5/32"] }), /key #1\[1\] is listed twice/);
+    assert.throws(bad({ [cid]: ["10.0.0.1", "10.0.0.2", "10.0.0.3", "10.0.0.4", "10.0.0.5", "10.0.0.6"] }), /at most 5/);
+    for (const value of ["10.114.0.0/24", "not-an-ip", "198.51.100.7", "172.32.0.1", "100.64.0.1", "169.254.1.1"]) {
+      assert.throws(bad({ [cid]: [value] }), /key #1\[0\]/);
       try {
-        bad([value]);
+        standing({ [cid]: [value] });
       } catch (error) {
         assert.ok(!error.message.includes(value), "the message must not carry the value");
       }
     }
+    try {
+      parseStandingIps('{"secret-ish-not-json', listed());
+    } catch (error) {
+      assert.ok(!error.message.includes("secret-ish"), "a parse error must not echo the input");
+    }
+  });
+
+  it("accepts private addresses only, in all three RFC1918 ranges", () => {
+    for (const ok of ["10.0.0.1", "10.255.255.254/32", "172.16.0.1", "172.31.255.1", "192.168.0.1"]) assert.equal(isPrivateAddress(ok), true, ok);
+    for (const no of ["172.15.0.1", "172.32.0.1", "192.169.0.1", "11.0.0.1", "8.8.8.8", "100.64.0.1", "127.0.0.1", "not-an-ip", "10.0.0.0/24"]) assert.equal(isPrivateAddress(no), false, no);
+  });
+
+  it("has one normalisation: an address and the address with /32 are the same", () => {
+    assert.equal(normalizeAddress("10.114.0.5/32"), "10.114.0.5");
+    assert.equal(normalizeAddress(" 10.114.0.5 "), "10.114.0.5");
   });
 
   it("rejects malformed lists", () => {

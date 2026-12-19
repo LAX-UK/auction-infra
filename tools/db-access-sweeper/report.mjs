@@ -1,4 +1,5 @@
-import { FINDING, isStandingIpRule, standingIpsOf } from "./policy.mjs";
+import { isPrivateAddress, normalizeAddress } from "./address.mjs";
+import { ADDRESS_RULE, FINDING, isStandingIpRule, standingIpsOf } from "./policy.mjs";
 
 export const LABEL = "db-access";
 export const PROD_LOG_TITLE = "Prod database access log";
@@ -6,7 +7,10 @@ export const PROD_LOG_TITLE = "Prod database access log";
 export const clusterMarker = (clusterId) => `<!-- db-access:${clusterId} -->`;
 export const clusterIssueTitle = (cluster) => `Database access: ${cluster.name}`;
 
-const ruleLine = (r) => `\`${r.type}\` \`${r.value}\` (rule \`${r.uuid}\`, created ${r.created_at})`;
+// A private-range address is never printed: it may be one of the app's egress addresses.
+const isPrivateAddressRule = (r) => r.type === ADDRESS_RULE && isPrivateAddress(r.value);
+const shownValue = (r) => (isPrivateAddressRule(r) ? "private-range address, value not shown" : `\`${r.value}\``);
+const ruleLine = (r) => `\`${r.type}\` ${shownValue(r)} (rule \`${r.uuid}\`, created ${r.created_at})`;
 
 function findingLine(f, mode) {
   switch (f.kind) {
@@ -28,7 +32,7 @@ function findingLine(f, mode) {
     case FINDING.CLUSTER_OPEN:
       return f.expectedLocked
         ? "- The cluster has no rules at all, but it is expected to be locked. Alert only: the sweeper does not re-lock it."
-        : "- The cluster has no rules, so it accepts connections from any address. It is not marked as locked yet. Alert only.";
+        : "- The cluster has no rules. It is not marked as locked yet. Alert only.";
     default:
       return `- ${f.kind}`;
   }
@@ -51,9 +55,9 @@ export function needsIssue(findings, actions) {
 
 // A standing address is shown by its position in the configured list, never by value.
 function tableValue(cluster, rule) {
+  if (isPrivateAddressRule(rule) && !isStandingIpRule(cluster, rule)) return "private-range address (not shown)";
   if (!isStandingIpRule(cluster, rule)) return rule.value;
-  const normalize = (v) => String(v).replace(/\/32$/, "");
-  return `standing address #${standingIpsOf(cluster).findIndex((ip) => normalize(ip) === normalize(rule.value)) + 1}`;
+  return `standing address #${standingIpsOf(cluster).findIndex((ip) => normalizeAddress(ip) === normalizeAddress(rule.value)) + 1}`;
 }
 
 /** Deterministic body (no run timestamp) so an unchanged state never edits the issue. */
@@ -84,7 +88,7 @@ export const CLEAN_COMMENT = "The cluster is clean at the latest check. Closing.
 export function renderProdAccessComment({ cluster, rule }) {
   return [
     `Prod address rule on ${cluster.name} (\`${cluster.clusterId}\`):`,
-    `- address \`${rule.value}\`, rule \`${rule.uuid}\`, created ${rule.created_at}`,
+    `- address ${isPrivateAddressRule(rule) ? "(private range, value not shown)" : `\`${rule.value}\``}, rule \`${rule.uuid}\`, created ${rule.created_at}`,
     "- Check that this opening was approved.",
   ].join("\n");
 }
