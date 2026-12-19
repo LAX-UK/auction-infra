@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs, parseStandingIps, withStandingIps } from "./config.mjs";
-import { isPrivateAddress, isPrivateRuleAddress, normalizeAddress } from "./address.mjs";
+import { hasPrivateAddressPart, isPrivateAddress, isPrivateRuleAddress, maskCommands, normalizeAddress } from "./address.mjs";
 
 const entry = {
   environment: "test",
@@ -122,7 +122,7 @@ describe("config", () => {
 });
 
 describe("isPrivateRuleAddress (rule side)", () => {
-  it("accepts a private network with any /0-32 prefix, decided by the network address", () => {
+  it("accepts ranges that sit wholly inside a private block", () => {
     for (const v of ["10.114.0.5", "10.114.0.5/32", "10.114.16.0/20", "10.114.0.0/24", "172.16.0.0/12", "192.168.1.0/24", "10.0.0.0/8", "192.168.0.0/16", " 192.168.0.7 "]) {
       assert.equal(isPrivateRuleAddress(v), true, v);
     }
@@ -134,5 +134,27 @@ describe("isPrivateRuleAddress (rule side)", () => {
   });
   it("keeps the single-host check strict for configured standing addresses", () => {
     assert.equal(isPrivateAddress("10.114.16.0/20"), false);
+  });
+});
+
+describe("hasPrivateAddressPart (display side)", () => {
+  it("hides any rule whose address part is private, even with a too-wide prefix", () => {
+    for (const v of ["10.114.0.5", "10.114.0.5/7", "192.168.0.0/15", "172.16.0.0/11"]) assert.equal(hasPrivateAddressPart(v), true, v);
+  });
+  it("shows public and malformed values", () => {
+    for (const v of ["0.0.0.0/0", "203.0.113.5/32", "11.0.0.0/7", "not-an-ip"]) assert.equal(hasPrivateAddressPart(v), false, v);
+  });
+});
+
+describe("maskCommands", () => {
+  const lists = [["10.114.0.5"], ["10.114.0.6/32"]];
+  it("masks each address and its /32 form in GitHub Actions", () => {
+    assert.deepEqual(maskCommands(lists, { GITHUB_ACTIONS: "true" }), [
+      "::add-mask::10.114.0.5", "::add-mask::10.114.0.5/32", "::add-mask::10.114.0.6", "::add-mask::10.114.0.6/32",
+    ]);
+  });
+  it("prints nothing outside GitHub Actions", () => {
+    assert.deepEqual(maskCommands(lists, {}), []);
+    assert.deepEqual(maskCommands(lists, { GITHUB_ACTIONS: "false" }), []);
   });
 });

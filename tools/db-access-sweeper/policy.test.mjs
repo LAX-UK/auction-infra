@@ -181,6 +181,11 @@ describe("standing addresses", () => {
       assert.equal(plan.restoreApp, false);
     });
 
+    it("do not cover a range wider than its private block: it goes stale and the app rule is reported missing", () => {
+      const findings = run([addr("wide", "10.0.0.0/7", old)], noIps);
+      assert.deepEqual(kinds(findings).sort(), [FINDING.APP_RULE_MISSING, FINDING.STALE_ADDRESS].sort());
+    });
+
     it("stay protected when the configured standing addresses differ", () => {
       const other = { ...CLUSTER, standingIps: ["10.114.0.9"] };
       const findings = run(egress, other);
