@@ -10,7 +10,7 @@ import {
   renderProdAccessComment,
 } from "./report.mjs";
 
-const NO_ACTIONS = Object.freeze({ removed: [], restoredApp: false, skipped: [], verified: true });
+const NO_ACTIONS = Object.freeze({ removed: [], restoredApp: false, restoredStandingIps: 0, skipped: [], verified: true });
 
 /**
  * Sweep one cluster. Ports: `api` (getRules/putRules) and `issues`
@@ -25,7 +25,7 @@ export async function sweepCluster({ cluster, mode, now, staleAfterMs, api, issu
   let shownRules = rules;
   if (mode === "enforce") {
     actions = await applyPlan({ cluster, api, classifyFresh: classifyAt, sleep, jitter });
-    if (actions.removed.length > 0 || actions.restoredApp) shownRules = await api.getRules(cluster.clusterId);
+    if (actions.removed.length > 0 || actions.restoredApp || actions.restoredStandingIps > 0) shownRules = await api.getRules(cluster.clusterId);
   }
 
   if (cluster.environment === "prod") await recordProdOpenings({ cluster, rules, issues });
@@ -57,7 +57,7 @@ async function syncIssue({ cluster, open, body, issues, log }) {
 
 /** Every prod address rule, whatever its age, is logged once on a rolling issue. */
 async function recordProdOpenings({ cluster, rules, issues }) {
-  const openings = addressRules(rules);
+  const openings = addressRules(rules, cluster);
   if (openings.length === 0) return;
   const logIssue = (await issues.findByTitle(PROD_LOG_TITLE)) ?? (await issues.create(PROD_LOG_TITLE, "Every address rule seen on a prod cluster is recorded here once."));
   if (logIssue.state === "closed") await issues.reopen(logIssue.number);

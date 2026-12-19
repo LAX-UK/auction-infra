@@ -4,6 +4,8 @@ Status: design for review. Nothing in this document has been applied. Prod chang
 Date: 4 December 2026
 Scope: managed Postgres and Valkey clusters for prod and test (DigitalOcean), the App Platform apps that use them, and every GitHub workflow, script and person that connects to them from outside.
 
+Update (19 December 2026): the `app` trusted-source rule did not admit the app when tested on test. The approved route is section 4.5: the app joins the VPC and each firewall trusts the app's VPC egress private addresses as `ip_addr` rules. Sections 2 to 4.4 and 5 to 6 describe the original `app` rule design; where they differ, section 4.5 applies once `standing_ips` is set.
+
 This document lives in the private infra repo on purpose. The monorepo is public, so it must never describe the current network exposure of the databases. Public workflow changes are worded neutrally (see section 8).
 
 ## 1. Summary
@@ -36,7 +38,7 @@ Each decision gives the recommended option (**bold**), the reason, and the alter
 | D7 | Mechanism for maintenance and acceptance jobs | **Temporary door via a shared JavaScript action with a `post` step** | These jobs build monorepo code and run scripts on the runner. App Platform has no on-demand job kind in the pinned provider (only PRE_DEPLOY, POST_DEPLOY and FAILED_DEPLOY). A `post` step runs even when a step fails or the run is cancelled, so cleanup does not depend on every workflow remembering it. | Composite action with an explicit close step `if: always()` in every workflow: works, but cleanup relies on each workflow getting it right. `doctl apps console`: interactive only, not for CI. |
 | D8 | Bastion host, larger runners with static IPs, self-hosted runners | **None of them** | Section 5.4. A self-hosted runner on a public repository runs code from fork pull requests. Making that runner trusted by the database would give an attacker a direct route. | — |
 | D9 | Serialising firewall writes | **Accept optimistic writes: read, write, wait, re-read to verify, retry with jitter. Never write an empty rule list. The sweeper is the backstop** | The API has only GET and PUT for the whole set, and so does `doctl ... append` and `remove` (section 5.2). GitHub concurrency groups cannot queue more than one pending run; they cancel the older pending one. A lost update needs two writes within about one second. Typical traffic is a few jobs a day. If one happens, it shows as a clear failure and the job is re-run. | Shared per-environment concurrency group across all database workflows: would cancel queued scheduled runs. A lock file in Spaces: extra moving part for a rare race. |
-| D10 | Identifying temporary rules | **Any `ip_addr` rule is temporary. Standing rules are `app` only. A rule is identified and removed by UUID, never by address** | Rules carry no labels (fields are type, value, uuid, created_at). Treating every address rule as temporary makes the sweeper rule simple and safe. | Allow standing address rules: needs an allow-list the sweeper reads, which brings back long-lived holes. |
+| D10 | Identifying temporary rules | **Any `ip_addr` rule is temporary. Standing rules are `app` only (section 4.5: unless the cluster is configured with `standing_ips`, whose `ip_addr` rules are then the standing rules). A rule is identified and removed by UUID, never by address** | Rules carry no labels (fields are type, value, uuid, created_at). Treating every address rule as temporary makes the sweeper rule simple and safe. | Allow standing address rules: needs an allow-list the sweeper reads, which brings back long-lived holes. |
 | D11 | Time limit for temporary rules | **Sweeper removes `ip_addr` rules older than 3 hours, runs every 30 minutes, and alerts on removal. Every job that opens a door sets `timeout-minutes` of 150 or less** | Only three of the database workflows set a job timeout today (`terraform-test-up` 130, `worker-task-test` 30, `sale-paddle-backfill-test` 30); the rest default to GitHub's 6 hours, which would outlive the limit. With a 150-minute cap on every adopting job, a live job's door is never swept. Thirty-minute runs cost about 1,440 Actions minutes a month on the private repo; the Team plan includes 3,000. | 15-minute runs: about 2,880 minutes a month, too close to the plan limit. A DigitalOcean Function on a timer: cheaper, but adds a platform and another place to keep a token. |
 | D12 | Where the sweeper runs and how it alerts | **Private infra repo scheduled workflow. Alerts are issues in this repo with label `db-access`, which notify watchers** | Its logs list addresses and rule details, so it must not run in the public repo, where Actions logs are public. The drift check already uses issues as its alert channel. | Email through the DigitalOcean monitor alerts: they cannot carry custom events. Running it inside the app: puts a firewall-writing token in the app, so an app compromise could open the database. |
 | D13 | DigitalOcean API token used for doors | **New custom-scoped token `DIGITALOCEAN_DB_ACCESS_TOKEN`, database read and update scopes only, one per GitHub environment, rotated every 90 days** | Least privilege. The maintenance workflows use the general `DIGITALOCEAN_TOKEN` today (its scopes were not verified here, assumed full access). DigitalOcean scopes limit actions per resource type, not per resource, so a test token can still edit the prod firewall. Environment protection (D14) and the sweeper's prod alerts cover that. | Reuse `DIGITALOCEAN_TOKEN`: too much power for a step that only edits trusted sources. OIDC federation: DigitalOcean has no GitHub OIDC token exchange as far as known (to verify). |
@@ -186,6 +188,31 @@ Attaching the apps to `default-lon1` and switching the app URLs to `private_host
 
 Recommended: do not bundle this with the lock. Decide after the soak.
 
+### 4.5 Egress-address route (approved after the `app` rule failed on test)
+
+Why: the `app` rule did not admit the app when tested (V1). The fallback of section 4.3 is replaced by a route that needs no dedicated egress IP and no public path for the app.
+
+How it works:
+
+1. The app joins the VPC. The stack switch is `app_private_network` (test: already merged; prod: the same switch, default off). The app's own runtime connections then use the private hostnames; the postgresql provider, the rbac module and every stack output keep the public hosts.
+2. Once the app is in the VPC, read its egress private address (or addresses) and set the stack variable `app_egress_ips`. Addresses are not written in this repo, in docs or in issues; they live only in the stack's variables and in the sweeper's cluster configuration.
+3. Each firewall trusts those addresses. `modules/database-trusted-sources` takes `standing_ips` (the stack passes `var.app_egress_ips`). When it is non-empty the standing rules are one `ip_addr` rule per address **instead of** the `app` rule. When it is empty the module behaves exactly as before.
+4. Both calls stay `enabled = false` in both stacks. Switching a firewall on is a separate, deliberate change, after the addresses are known.
+
+Constraints, enforced by the module and the stacks:
+
+- Single private IPv4 addresses (`x.x.x.x` or `/32`; 10/8, 172.16/12 or 192.168/16 only, in the module and in the sweeper), at most 5, no duplicates. `app_egress_ips` and the module's `standing_ips` are sensitive, and the replacement trigger is a hash of the normalised (no `/32`), sorted list, so the addresses stay out of plan and apply logs.
+- `app_egress_ips` may be non-empty only while `app_private_network` is true (a validation in both stacks). To roll back, switch the database firewalls off before switching the private network off. The app rule does not admit the app, so clearing `app_egress_ips` is not a way back.
+- **Before switching a firewall on**, verify the egress addresses are stable across redeploys and unique to this app (not shared with another app in the VPC). After a test down/up or an app recreation, refresh `app_egress_ips` (and the sweeper secret) from the new app before the firewall is switched on; an address that no longer belongs to the app would shut it out.
+- Postgres and Valkey must be in the same VPC as the app. The stacks check that `private_network_uuid` is equal for both clusters when `app_private_network` is on.
+- A change of `app_egress_ips` replaces the firewall (destroy, then create), because `ignore_changes = [rule]` hides later edits from Terraform. The firewall holds no rules from the destroy until the create, and temporary rules of running jobs are dropped. Treat a change of the addresses like an app recreation: owner-approved on prod, and never during a job window.
+- The app id no longer triggers replacement while `standing_ips` is set (the `app` rule is not in the firewall then).
+- Order of rollout for a cluster: join the VPC, read and set the addresses, add the addresses to the sweeper configuration, then switch the firewall on.
+
+Sweeper (`tools/db-access-sweeper`): the addresses come from the secret `DB_ACCESS_STANDING_IPS` (a JSON object keyed by cluster id; optional, absent means none), not from `DB_ACCESS_CLUSTERS`, which is a plain-text variable. When a cluster has them, those `ip_addr` rules are the expected standing rules: never stale, never removed. A missing one is a finding (reported by position, not by value) and enforce mode restores it. An `app` rule is then reported as unexpected but never removed. The sweeper never prints rule values for standing addresses, and they are left out of the prod access log. It also never removes, or counts as stale, an `ip_addr` rule in a private range that is not a configured standing address: it reports it without its value and does not restore an `app` rule over it, so a firewall holding the egress rules survives a missing or stale secret. Without standing addresses the sweeper behaves as before.
+
+Open follow-up: `scripts/db-access` still treats only the `app` rule as standing (its break-glass restore and its rule listing). It needs the same awareness before a firewall is switched on with `standing_ips`.
+
 ## 5. Temporary access for jobs
 
 ### 5.1 The action (public monorepo, neutral wording)
@@ -272,7 +299,7 @@ A workflow in this repo, `.github/workflows/database-access-sweeper.yml`, runs e
 
 **Rules:**
 
-1. **Standing rule missing** (no `app` rule for the environment's app) while the set is not empty: re-add it and raise a P1 issue.
+1. **Standing rule missing** (no `app` rule for the environment's app, or, when the cluster is configured with `standing_ips`, one of those addresses) while the set is not empty: re-add it and raise a P1 issue. With `standing_ips` an `app` rule is unexpected (alert only).
 2. **Set is empty** on a cluster that should be locked (flag per environment, switched on at T3 or T5 and P2 or P3): alert. Re-apply the standing rule only if `auto_relock` is on (Q4).
 3. **`ip_addr` rule older than 3 hours:** remove it by UUID and raise an issue with the address, created_at and UUID.
 4. **Any other rule type** (`droplet`, `k8s`, `tag`, or an `app` rule for another app): alert only, never auto-remove.

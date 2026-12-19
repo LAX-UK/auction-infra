@@ -45,7 +45,7 @@ locals {
       { key = "NEXT_PUBLIC_SITE_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
       { key = "OIDC_CLIENT_SECRET_LAX_BID_WEB", value = var.oidc_client_secret_lax_bid_web, type = "SECRET", scope = "RUN_TIME" },
       { key = "BID_BFF_SESSION_ENCRYPTION_KEY", value = var.bid_bff_session_encryption_key, type = "SECRET", scope = "RUN_TIME" },
-      { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+      { key = "REDIS_URL", value = local.app_redis_uri, type = "SECRET", scope = "RUN_TIME" },
       # Per-visitor sign-in start limits (apps/web/src/lib/http/visitor-ip.ts).
       { key = "TRUSTED_PROXY_CIDRS", value = var.web_trusted_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
       { key = "TRUSTED_CLOUDFLARE_PROXY_CIDRS", value = local.cloudflare_proxy_cidrs, type = "GENERAL", scope = "RUN_TIME" },
@@ -172,7 +172,7 @@ locals {
         { key = "OIDC_INTERNAL_BASE_URL", value = local.auth_internal_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "OIDC_CLIENT_SECRET_LAX_ACCOUNT_WEB", value = var.oidc_client_secret_lax_account_web, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_SESSION_ENCRYPTION_KEY", value = var.lax_account_session_encryption_key, type = "SECRET", scope = "RUN_TIME" },
-        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = local.app_redis_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "LAX_BID_PUBLIC_URL", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         # Read-only portfolio: Account reads the person's Bid activity from the API.
         { key = "LAX_BID_API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },

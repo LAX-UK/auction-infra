@@ -79,10 +79,14 @@ output "postgres_cluster_id" {
 output "redis_cluster_id" {
   value = module.redis.id
 }
-# What each cluster's firewall will hold once database-trusted-sources is wired on: the app only.
+# What each cluster's firewall will hold once database-trusted-sources is wired on: the app rule, or one
+# entry per egress address (labelled by position, never the address) when app_egress_ips is set.
+# Kept a tuple, built with a for expression and left non-sensitive, so that with defaults it equals
+# the value already in state and `terraform plan -detailed-exitcode` stays at 0. Marking it sensitive
+# would itself be a plan change (exit 2), so the addresses are simply not in it.
 output "standing_trusted_sources" {
   value = {
-    postgres = [{ type = "app", value = module.app.id }]
-    redis    = [{ type = "app", value = module.app.id }]
+    postgres = [for r in module.postgres_trusted_sources.standing_rule_summary : r]
+    redis    = [for r in module.redis_trusted_sources.standing_rule_summary : r]
   }
 }

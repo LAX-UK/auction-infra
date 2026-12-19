@@ -8,6 +8,7 @@ Short operating notes for the design in `docs/design/database-trusted-sources.md
 |---|---|---|
 | `DIGITALOCEAN_DB_ACCESS_TOKEN` | secret of each GitHub environment (`test`, `prod`) | Narrow token (database read and update), one per environment. Created by the owner. A repository-level secret is not seen by the sweeper. |
 | `DB_ACCESS_CLUSTERS` | repository variable | JSON list of clusters, copied from the Terraform outputs `postgres_cluster_id`, `redis_cluster_id` and `app_id` |
+| `DB_ACCESS_STANDING_IPS` | secret of each GitHub environment (optional) | JSON object keyed by cluster id; each value is the app's VPC egress private addresses for that cluster (see below). Absent means no standing addresses: the app rule is expected |
 | `DB_ACCESS_SWEEPER_MODE` | repository variable | Empty or `report` (default): issues only. `enforce`: also removes stale address rules |
 | `DB_ACCESS_STALE_AFTER_HOURS` | repository variable | Optional, default 3, minimum 2.5 (door-opening jobs run for up to 150 minutes); a lower value fails the run |
 
@@ -21,6 +22,16 @@ Short operating notes for the design in `docs/design/database-trusted-sources.md
 ]
 ```
 
+`DB_ACCESS_STANDING_IPS` (secret, optional) holds the app's VPC egress private addresses, copied from the stack's `app_egress_ips`. It is a secret so the addresses are not readable in plain text; the sweeper also registers each address (and its `/32` form) for masking at the start of a run, but masking matches exact text only and is a backstop, not the protection: the sweeper never prints an address. `DB_ACCESS_CLUSTERS` is a plain-text variable and is refused if it carries `standing_ips`. Format: a JSON object keyed by cluster id, each value an array of at most 5 single private IPv4 addresses (10/8, 172.16/12 or 192.168/16; `x.x.x.x` or `x.x.x.x/32`, no duplicates). A key that is a cluster id but is not listed in `DB_ACCESS_CLUSTERS` does not stop the sweep: it is skipped with a `::warning::` that names only its position (a key that is not a UUID is still an error). The sweeper reads only the keys of its own environment's clusters.
+
+```json
+{"<postgres_cluster_id>": ["<egress address>", "..."], "<redis_cluster_id>": ["<egress address>", "..."]}
+```
+
+When a cluster has standing addresses, its standing rules are those `ip_addr` rules instead of the `app` rule. They are never stale and never removed, a missing one is reported (by position, never by value) and restored in enforce mode, and an `app` rule is reported as unexpected but never removed. Without them nothing changes. The sweeper validates the secret (errors name a position, never a value) and never prints it: standing addresses are left out of the prod access log and out of issue text.
+
+Fail safe: the sweeper never removes, and never counts as stale, an `ip_addr` rule in a private range (10/8, 172.16/12, 192.168/16) that is not a configured standing address. It reports it as an unexpected private-range rule without its value and does not restore an `app` rule over it. So a firewall that already holds the egress rules is left alone when the secret is missing, stale or wrong. Keep the secret in step with `app_egress_ips`: update it after every change of the addresses, and after every test down/up or app recreation (together with `DB_ACCESS_CLUSTERS`).
+
 ### Keep `DB_ACCESS_CLUSTERS` current
 
 The variable is copied by hand, so it goes stale. Refresh it from the stack's Terraform outputs (`postgres_cluster_id`, `redis_cluster_id`, `app_id`) after every test down/up and after any app recreation. A listed cluster that no longer exists makes the sweeper fail with "the DB_ACCESS_CLUSTERS list is out of date". Follow-up: read the ids from state inside the workflow.
@@ -32,7 +43,7 @@ The variable is copied by hand, so it goes stale. Refresh it from the stack's Te
 - It runs once per environment (`test`, `prod`); each run uses that environment's token and only checks the `DB_ACCESS_CLUSTERS` entries for that environment.
 - Without the token secret in the environment, without `DB_ACCESS_CLUSTERS`, or with no entries for the environment, the run prints a notice and succeeds (prod has no token yet).
 - Each cluster gets one issue labelled `db-access`, kept up to date and closed when the cluster is clean. Prod address rules are also recorded once each on a rolling "Prod database access log" issue.
-- Report mode never writes to a cluster. Enforce mode removes address rules older than the limit by rule id, restores a missing app rule, never writes an empty list, and verifies each write by re-reading. A cluster with no rules at all is only reported.
+- Report mode never writes to a cluster. Enforce mode removes address rules older than the limit by rule id, restores a missing app rule (or missing standing addresses; never an app rule over private-range rules it does not know), never writes an empty list, and verifies each write by re-reading. A cluster with no rules at all is only reported.
 - Cost: about 1,440 Actions minutes a month once running.
 
 Switch to enforce on one environment's schedule only after a clean week of report mode: set `DB_ACCESS_SWEEPER_MODE` to `enforce`. Set it back to `report` (or delete it) to stop removals.
