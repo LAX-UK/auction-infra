@@ -1,12 +1,13 @@
 # Database firewalls for the test clusters: the app's VPC egress addresses when app_egress_ips is set,
 # otherwise the app rule (docs/design/database-trusted-sources.md).
-# Both calls are OFF (enabled = false), so this stack creates nothing for them yet. Switching one on
-# is a separate, deliberate change. Never delete a call to turn it off: see the destroy trap in
+# Both calls are ON: Terraform owns the test firewalls. Creating one replaces the cluster's whole rule
+# set with the standing rules (plus, for Postgres, this run's bootstrap address, which the database
+# access step removes after the run). Never delete a call to turn it off: see the destroy trap in
 # modules/database-trusted-sources/main.tf.
 
 module "postgres_trusted_sources" {
   source                = "../../modules/database-trusted-sources"
-  enabled               = false
+  enabled               = true
   cluster_id            = module.postgres.id
   app_id                = module.app.id
   standing_ips          = var.app_egress_ips
@@ -14,12 +15,14 @@ module "postgres_trusted_sources" {
 }
 
 module "redis_trusted_sources" {
-  source                = "../../modules/database-trusted-sources"
-  enabled               = false
-  cluster_id            = module.redis.id
-  app_id                = module.app.id
-  standing_ips          = var.app_egress_ips
-  bootstrap_trusted_ips = var.bootstrap_trusted_ips
+  source       = "../../modules/database-trusted-sources"
+  enabled      = true
+  cluster_id   = module.redis.id
+  app_id       = module.app.id
+  standing_ips = var.app_egress_ips
+  # No bootstrap address: Terraform never connects to Valkey, and the database access step only
+  # opens and closes Postgres, so a runner address here would stay behind.
+  bootstrap_trusted_ips = []
 }
 
 # The app joins the Postgres cluster's VPC (local.app_vpc_id), and the app's egress addresses are
