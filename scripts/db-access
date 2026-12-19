@@ -4,8 +4,16 @@
 #   db-access open   <test|prod> <postgres|valkey> [--reason TEXT] [--owner-approved] [--wait] [--address IP] [--yes]
 #   db-access close  <test|prod> <postgres|valkey> [--yes]
 #   db-access status <test|prod>
-#   db-access break-glass <test|prod> [engine] --restore-app [--include-unrestricted] [--reason TEXT] [--owner-approved] [--yes]
+#   db-access break-glass <test|prod> [engine] --restore-app [--app-rule] [--include-unrestricted] [--reason TEXT] [--owner-approved] [--yes]
 #   db-access break-glass <test|prod> --open --confirm-open-all [--reason TEXT] [--owner-approved] [--yes]
+#
+# When the app reaches its databases over the VPC, the standing rules are the
+# app's private egress addresses (ip_addr rules), not the app rule. open, status
+# and break-glass --open recognise them by their address alone (a private IPv4
+# host rule), so the narrow database token is enough. Only break-glass
+# --restore-app reads the app (doctl apps get, with the operator's own doctl
+# context). Egress addresses are never printed. Do not run this script with
+# bash -x: tracing would print them.
 #
 # Needs doctl, jq and curl. Cluster and app ids are read from the same JSON the
 # sweeper uses (the DB_ACCESS_CLUSTERS repository variable): set the
@@ -22,7 +30,7 @@ CONFIG_FILE="${DB_ACCESS_CLUSTERS_FILE:-$HOME/.config/lax-db-access/clusters.jso
 REPO="${DB_ACCESS_REPO:-LAX-UK/auction-infra}"
 PROD_LOG_TITLE="Prod database access log"
 
-INCLUDE_UNRESTRICTED=0 YES=0 REASON="" OWNER_APPROVED=0 WAIT=0 ADDRESS="" RESTORE_APP=0 OPEN_ALL=0 CONFIRM_OPEN_ALL=0
+INCLUDE_UNRESTRICTED=0 YES=0 REASON="" OWNER_APPROVED=0 WAIT=0 ADDRESS="" RESTORE_APP=0 APP_RULE_ONLY=0 OPEN_ALL=0 CONFIRM_OPEN_ALL=0
 
 die() { printf 'db-access: %s\n' "$*" >&2; exit 1; }
 info() { printf '%s\n' "$*"; }
@@ -106,6 +114,59 @@ fw_remove() { doctl databases firewalls remove "$1" --uuid "$2" >/dev/null; }
 
 has_app_rule() { printf '%s' "$1" | jq -e --arg a "$2" 'any(.[]; .type == "app" and .value == $a)' >/dev/null; }
 
+# jq definitions shared by every filter below. Strict IPv4 (no leading zeros),
+# private ranges 10/8, 172.16/12 and 192.168/16, as in the sweeper.
+read -r -d '' JQ_NET <<'JQDEFS' || true
+  def v4: test("^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}$");
+  def priv: (split(".") | map(tonumber)) as $o
+    | $o[0] == 10 or ($o[0] == 172 and $o[1] >= 16 and $o[1] <= 31) or ($o[0] == 192 and $o[1] == 168);
+  def priv_ip: v4 and priv;
+  # a single private host rule, optional /32: taken as an app egress rule
+  def host_rule: .type == "ip_addr" and ((.value // "") | tostring | sub("/32$"; "") | priv_ip);
+  # any ip_addr rule whose address part is private, whatever its prefix
+  def addr_rule: .type == "ip_addr" and ((.value // "") | tostring | sub("/[0-9]+$"; "") | priv_ip);
+JQDEFS
+
+# has_private_host_rule / has_private_addr_rule <rules-json>
+has_private_host_rule() { printf '%s' "$1" | jq -e "$JQ_NET"' any(.[]; host_rule)' >/dev/null; }
+has_private_addr_rule() { printf '%s' "$1" | jq -e "$JQ_NET"' any(.[]; addr_rule)' >/dev/null; }
+
+# sanitize: drops every dotted-quad address (with an optional prefix) from text
+sanitize() {
+  sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]+)?/[address]/g'
+}
+
+# read_egress <app-id>: sets EGRESS_JSON to the sorted JSON array of the app's
+# private VPC egress addresses (without /32), "[]" when it has none. Entries are
+# objects with .ip or plain strings. The one doctl call runs without the narrow
+# database token, so doctl uses the operator's own context. Returns 1 (and sets
+# READ_ERR, with no addresses in it) unless the output is exactly one app with
+# this id: an empty, null or [] answer is a failed read, never "no addresses".
+EGRESS_JSON="[]" READ_ERR=""
+read_egress() {
+  local out errf parsed
+  EGRESS_JSON="[]" READ_ERR=""
+  errf="$(mktemp)"
+  out="$(env -u DIGITALOCEAN_ACCESS_TOKEN doctl apps get "$1" --output json 2>"$errf")" || {
+    READ_ERR="$(sanitize <"$errf" | head -c 300)"; rm -f "$errf"; return 1; }
+  rm -f "$errf"
+  parsed="$(printf '%s' "$out" | jq -c --arg app "$1" "$JQ_NET"'
+    if type == "array" and length == 1 and (.[0] | type) == "object" and .[0].id == $app
+    then [(.[0].vpc.egress_ips // [])[] | (if type == "object" then .ip else . end) | select(type == "string")
+      | sub("/32$"; "") | select(priv_ip)] | unique
+    else error("unexpected app output") end' 2>/dev/null)" && [ -n "$parsed" ] \
+    || { READ_ERR="unexpected output"; return 1; }
+  EGRESS_JSON="$parsed"
+}
+
+egress_mode() { [ "$EGRESS_JSON" != "[]" ]; }
+
+# egress_missing <rules-json>: the egress addresses with no ip_addr rule (with or without /32)
+egress_missing() {
+  EG_LIST="$EGRESS_JSON" jq -c '(env.EG_LIST | fromjson) as $e
+    | . as $r | [$e[] | select(. as $ip | any($r[]; .type == "ip_addr" and (.value == $ip or .value == ($ip + "/32"))) | not)]' <<<"$1"
+}
+
 # address_uuid <rules-json> <address>: uuid of the ip_addr rule for the address
 address_uuid() {
   printf '%s' "$1" | jq -r --arg a "$2" \
@@ -124,12 +185,12 @@ detect_address() {
 }
 
 valid_ipv4() {
-  local octet
-  [[ "$1" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || return 1
-  for octet in ${1//./ }; do
-    [ "$((10#$octet))" -le 255 ] || return 1
-  done
+  local octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
+  [[ "$1" =~ ^$octet(\.$octet){3}$ ]]
 }
+
+# private_ipv4 <address>: 10/8, 172.16/12 or 192.168/16 (the sweeper keeps these)
+private_ipv4() { jq -en --arg a "$1" "$JQ_NET"' $a | priv_ip' >/dev/null; }
 
 operator_name() { git config user.name 2>/dev/null || id -un; }
 
@@ -175,13 +236,16 @@ cmd_open() {
   app="$(cluster_field "$env" "$engine" app_id)"
   addr="$(detect_address)"
   valid_ipv4 "$addr" || die "\"$addr\" is not an IPv4 address"
+  ! private_ipv4 "$addr" || die "a private address would be kept by the sweeper as an app egress rule; it cannot be opened as a temporary door"
 
   fetch_rules "$id"; rules="$RULES"
   if [ "$(printf '%s' "$rules" | jq 'length')" = 0 ]; then
     info "The $env $engine cluster has no trusted sources, so nothing needs opening."
     return 0
   fi
-  has_app_rule "$rules" "$app" || die "the standing app rule is missing on the $env $engine cluster: the app may be locked out. See: db-access break-glass $env --restore-app"
+  if ! has_app_rule "$rules" "$app" && ! has_private_host_rule "$rules"; then
+    die "the standing app rule or app egress address rule is missing on the $env $engine cluster: the app may be locked out. See: db-access break-glass $env --restore-app"
+  fi
 
   info "This will add a rule for your address $addr/32 on the $env $engine cluster."
   info "The sweeper removes address rules older than 3 hours. Close it yourself when you finish: db-access close $env $engine"
@@ -254,13 +318,17 @@ cmd_status() {
       info "  no rules: the cluster accepts connections from any address"
       continue
     fi
-    printf '%s' "$rules" | jq -r --arg app "$app" --argjson limit "$STALE_AFTER_SECONDS" '
+    printf '%s' "$rules" | jq -r --arg app "$app" --argjson limit "$STALE_AFTER_SECONDS" "$JQ_NET"'
       .[] | (try ((now - ((.created_at // "") | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) | floor) catch null) as $age
-      | "  \(.type)\t\(.value)\t\(.uuid)\t" + (if $age == null then "age unknown" else "age \($age / 60 | floor)m" end) + "\t"
-        + (if .type == "ip_addr" then (if $age == null then "unexpected: creation time unreadable" elif $age > $limit then "STALE: the sweeper removes it" else "temporary" end)
+      | "  \(.type)\t\(if addr_rule then "(value not shown)" else .value end)\t\(.uuid)\t" + (if $age == null then "age unknown" else "age \($age / 60 | floor)m" end) + "\t"
+        + (if host_rule then "private address (taken as app egress; the sweeper keeps it)"
+           elif addr_rule then "private range (value not shown; the sweeper keeps it)"
+           elif .type == "ip_addr" then (if $age == null then "unexpected: creation time unreadable" elif $age > $limit then "STALE: the sweeper removes it" else "temporary" end)
            elif .type == "app" and .value == $app then "standing"
            else "unexpected" end)'
-    has_app_rule "$rules" "$app" || info "  warning: the standing app rule is missing"
+    if ! has_app_rule "$rules" "$app" && ! has_private_host_rule "$rules"; then
+      info "  warning: the standing app rule or app egress address rule is missing; check with: db-access break-glass $env --restore-app"
+    fi
   done < <(env_engines "$env")
 }
 
@@ -269,6 +337,7 @@ cmd_break_glass() {
   check_env "$env"
   [ -z "$engine" ] || check_engine "$engine"
   [ "$RESTORE_APP$OPEN_ALL" != "00" ] || die "choose --restore-app or --open"
+  [ "$APP_RULE_ONLY$RESTORE_APP" != "10" ] || die "--app-rule goes with --restore-app"
   [ "$RESTORE_APP$OPEN_ALL" != "11" ] || die "choose one of --restore-app or --open, not both"
   require_prod_approval "$env"
   if [ "$RESTORE_APP" = 1 ]; then break_glass_restore "$env" "$engine"; else break_glass_open "$env" "$engine"; fi
@@ -279,30 +348,66 @@ engines_for() {
   if [ -n "$2" ]; then printf '%s\n' "$2"; else env_engines "$1"; fi
 }
 
+# standing_present <rules-json> <app-id>: the standing rules are all there. With
+# egress addresses (EGRESS_JSON) those are the standing rules; else the app rule.
+standing_present() {
+  if egress_mode; then [ "$(egress_missing "$1")" = "[]" ]; else has_app_rule "$1" "$2"; fi
+}
+
+# restore_standing <cluster-id> <app-id>: adds what is missing (RULES is current).
+# Egress addresses are written without echoing them: doctl's error text is shown
+# with every address removed.
+restore_standing() {
+  if ! egress_mode; then fw_append "$1" "app:$2"; return; fi
+  local ip err
+  while read -r ip; do
+    [ -n "$ip" ] || continue
+    err="$(fw_append "$1" "ip_addr:$ip" 2>&1)" || { printf '%s\n' "$err" | sanitize >&2; return 1; }
+  done < <(egress_missing "$RULES" | jq -r '.[]')
+}
+
 break_glass_restore() {
   local env="$1" named="$2" engine id app attempt done_ok
   while read -r engine; do
     id="$(cluster_field "$env" "$engine" cluster_id)"
     app="$(cluster_field "$env" "$engine" app_id)"
     fetch_rules "$id"
-    if has_app_rule "$RULES" "$app"; then info "$env $engine: the app rule is already present."; continue; fi
+    # The app's own egress addresses need app read access in the operator's doctl
+    # context. An unreadable app always stops here, whatever the cluster holds: the
+    # app rule alone does not admit an app on the VPC. --app-rule is the deliberate
+    # way out when the app cannot be read.
+    if [ "$APP_RULE_ONLY" = 1 ]; then
+      EGRESS_JSON="[]"
+    elif ! read_egress "$app"; then
+      die "reading the app's egress addresses needs app read access in your own doctl context (${READ_ERR:-no detail}); nothing was changed on $env $engine. If the app is not on the VPC, add the app rule without the read: --restore-app --app-rule"
+    fi
+    if standing_present "$RULES" "$app"; then
+      if egress_mode; then info "$env $engine: the app egress address rules are already present."
+      else info "$env $engine: the app rule is already present."; fi
+      continue
+    fi
     # An empty list means the cluster is not restricted yet: adding the app rule
     # would lock it. Only do that when asked for explicitly.
     if [ "$(printf '%s' "$RULES" | jq 'length')" = 0 ] && [ -z "$named" ] && [ "$INCLUDE_UNRESTRICTED" != 1 ]; then
       info "$env $engine: skipped, the cluster has no rules (not restricted). Name the engine or add --include-unrestricted to restrict it."
       continue
     fi
-    info "This will add the app rule (app $app) on the $env $engine cluster."
+    if egress_mode; then
+      info "This will add the missing app egress address rule(s) (values not shown) on the $env $engine cluster."
+    else
+      info "This will add the app rule (app $app) on the $env $engine cluster."
+      [ "$APP_RULE_ONLY" != 1 ] || info "The app rule only admits an app that is not on the VPC."
+    fi
     confirm "Add it?"
     done_ok=0
     for attempt in 1 2 3; do
-      fw_append "$id" "app:$app" || die "could not add the app rule on $env $engine"
+      restore_standing "$id" "$app" || die "could not add the standing rule on $env $engine"
       sleep "$SETTLE_SECONDS"
       fetch_rules "$id"
-      if has_app_rule "$RULES" "$app"; then done_ok=1; break; fi
+      if standing_present "$RULES" "$app"; then done_ok=1; break; fi
     done
-    [ "$done_ok" = 1 ] || die "could not confirm the app rule on $env $engine after 3 attempts"
-    info "$env $engine: app rule restored."
+    [ "$done_ok" = 1 ] || die "could not confirm the standing rule on $env $engine after 3 attempts"
+    if egress_mode; then info "$env $engine: app egress address rules restored."; else info "$env $engine: app rule restored."; fi
   done < <(engines_for "$env" "$named")
   record_prod_action "$env" "break-glass --restore-app on $env"
   info "Next: check each service's /health/ready and run: db-access status $env"
@@ -322,13 +427,14 @@ break_glass_open() {
     id="$(cluster_field "$env" "$engine" cluster_id)"
     fetch_rules "$id"
     count=0
-    # Address and other rules first, app rules last: if a removal fails part way
-    # the app is never the one locked out.
+    # Address and other rules first; app rules and private-range address rules
+    # (the app's egress rules) last: if a removal fails part way the app is never
+    # the one locked out. No app read is needed for this.
     while read -r uuid; do
       [ -n "$uuid" ] || continue
       fw_remove "$id" "$uuid" || die "removing rule $uuid failed on $env $engine; stopped. Rules removed so far: $count. Check: db-access status $env"
       count=$((count + 1))
-    done < <(printf '%s' "$RULES" | jq -r 'sort_by(.type == "app") | .[].uuid')
+    done < <(printf '%s' "$RULES" | jq -r "$JQ_NET"'sort_by(.type == "app" or addr_rule) | .[].uuid')
     sleep "$SETTLE_SECONDS"
     fetch_rules "$id"
     [ "$(printf '%s' "$RULES" | jq 'length')" = 0 ] || die "rules remain on $env $engine after removal; check with: db-access status $env"
@@ -351,6 +457,7 @@ main() {
       --owner-approved) OWNER_APPROVED=1 ;;
       --wait) WAIT=1 ;;
       --restore-app) RESTORE_APP=1 ;;
+      --app-rule) APP_RULE_ONLY=1 ;;
       --open) OPEN_ALL=1 ;;
       --confirm-open-all) CONFIRM_OPEN_ALL=1 ;;
       --include-unrestricted) INCLUDE_UNRESTRICTED=1 ;;
