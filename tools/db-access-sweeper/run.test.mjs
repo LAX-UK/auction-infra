@@ -246,6 +246,16 @@ describe("firewall holds private egress rules the sweeper has no standing addres
     assert.ok(!enforceApi.rules.some((r) => r.type === "app"));
   });
 
+  it("never prints a private address with a too-wide prefix, but shows a public range", async () => {
+    const issues = fakeIssues();
+    const lines = [];
+    const rules = [addr("wide", "10.114.0.5/7", old), addr("open", "0.0.0.0/0", old)];
+    await sweepCluster({ cluster: noIps, mode: "report", ...base, api: fakeApi(rules), issues, log: (l) => lines.push(l) });
+    const shown = JSON.stringify(issues.list) + lines.join("\n");
+    assert.ok(!shown.includes("10.114.0"), "the private value is never printed");
+    assert.ok(shown.includes("0.0.0.0/0"), "a public range is shown");
+  });
+
   it("logs a prod private-range rule on the access log without its value", async () => {
     const prod = { ...noIps, environment: "prod", name: "lax-prod-postgres" };
     const issues = fakeIssues();

@@ -1,6 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { createDigitalOceanApi, createGithubIssues } from "./adapters.mjs";
-import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs, parseStandingIps, normalizeAddress, withStandingIps } from "./config.mjs";
+import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs, parseStandingIps, withStandingIps } from "./config.mjs";
+import { maskCommands } from "./address.mjs";
 import { LABEL } from "./report.mjs";
 import { sweepAll } from "./run.mjs";
 
@@ -30,15 +31,9 @@ async function main() {
   // Optional secret: absent means no standing addresses (the app rule is expected). Never printed.
   const listed = parseClusters(env.DB_ACCESS_CLUSTERS);
   const standing = parseStandingIps(env.DB_ACCESS_STANDING_IPS, listed);
-  // Ask the runner to hide each address (and its /32 form) in logs before anything is swept. Masking
+  // In GitHub Actions, ask the runner to hide each address in logs before anything is swept. Masking
   // is exact-match only: the sweeper itself never prints an address.
-  for (const addresses of standing.values()) {
-    for (const address of addresses) {
-      const bare = normalizeAddress(address);
-      console.log(`::add-mask::${bare}`);
-      console.log(`::add-mask::${bare}/32`);
-    }
-  }
+  for (const line of maskCommands(standing.values(), env)) console.log(line);
   const clusters = clustersForEnvironment(withStandingIps(listed, standing), environment);
   if (clusters.length === 0) {
     return skip(`DB_ACCESS_CLUSTERS lists no ${environment} clusters, so there is nothing to check yet.`);
