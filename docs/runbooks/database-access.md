@@ -22,7 +22,7 @@ Short operating notes for the design in `docs/design/database-trusted-sources.md
 ]
 ```
 
-`DB_ACCESS_STANDING_IPS` (secret, optional) holds the app's VPC egress private addresses, copied from the stack's `app_egress_ips`. It is a secret so the addresses are masked in logs; `DB_ACCESS_CLUSTERS` is a plain-text variable and is refused if it carries `standing_ips`. Format: a JSON object keyed by cluster id, each value an array of at most 5 single private IPv4 addresses (10/8, 172.16/12 or 192.168/16; `x.x.x.x` or `x.x.x.x/32`, no duplicates). Keys must be clusters listed in `DB_ACCESS_CLUSTERS`; the sweeper reads only the keys of its own environment's clusters.
+`DB_ACCESS_STANDING_IPS` (secret, optional) holds the app's VPC egress private addresses, copied from the stack's `app_egress_ips`. It is a secret so the addresses are not readable in plain text; the sweeper also registers each address (and its `/32` form) for masking at the start of a run, but masking matches exact text only and is a backstop, not the protection: the sweeper never prints an address. `DB_ACCESS_CLUSTERS` is a plain-text variable and is refused if it carries `standing_ips`. Format: a JSON object keyed by cluster id, each value an array of at most 5 single private IPv4 addresses (10/8, 172.16/12 or 192.168/16; `x.x.x.x` or `x.x.x.x/32`, no duplicates). A key that is a cluster id but is not listed in `DB_ACCESS_CLUSTERS` does not stop the sweep: it is skipped with a `::warning::` that names only its position (a key that is not a UUID is still an error). The sweeper reads only the keys of its own environment's clusters.
 
 ```json
 {"<postgres_cluster_id>": ["<egress address>", "..."], "<redis_cluster_id>": ["<egress address>", "..."]}

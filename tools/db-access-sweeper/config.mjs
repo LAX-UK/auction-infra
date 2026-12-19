@@ -44,11 +44,12 @@ export function parseStaleAfterMs(hours) {
 /**
  * DB_ACCESS_STANDING_IPS: a JSON object keyed by cluster id, each value an array of the app's VPC
  * egress private addresses (at most 5 single RFC1918 IPv4 addresses, "x.x.x.x" or "x.x.x.x/32", no
- * duplicates). Absent or blank means no standing addresses (the app rule is expected). Returns a Map
+ * duplicates). Absent or blank means no standing addresses (the app rule is expected). A key that is a
+ * valid id but not a listed cluster is skipped with a warning naming its position. Returns a Map
  * of lower-case cluster id to the addresses as configured. Errors name the key's position and the
  * address's position, never a value (cluster ids are checked, not echoed).
  */
-export function parseStandingIps(json, clusters = []) {
+export function parseStandingIps(json, clusters = [], warn = (line) => console.log(line)) {
   if (json === undefined || json === null || String(json).trim() === "") return new Map();
   let raw;
   try {
@@ -65,7 +66,11 @@ export function parseStandingIps(json, clusters = []) {
     const where = `DB_ACCESS_STANDING_IPS key #${k + 1}`;
     if (!UUID.test(key)) throw new Error(`${where} must be a cluster id (UUID)`);
     const clusterId = key.toLowerCase();
-    if (!known.has(clusterId)) throw new Error(`${where} is not a cluster in DB_ACCESS_CLUSTERS`);
+    if (!known.has(clusterId)) {
+      // A key for a cluster that is not listed (removed, or another stack's) must not stop the sweep.
+      warn(`::warning::${where} is not a cluster in DB_ACCESS_CLUSTERS and is skipped`);
+      return;
+    }
     if (result.has(clusterId)) throw new Error(`${where} is listed twice`);
     if (!Array.isArray(list)) throw new Error(`${where} must hold an array of strings`);
     if (list.length > MAX_STANDING_IPS) throw new Error(`${where} holds at most ${MAX_STANDING_IPS} addresses`);

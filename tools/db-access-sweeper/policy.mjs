@@ -1,7 +1,7 @@
 // Pure decision logic for the sweeper. No I/O: every function takes data and
 // returns data, so the rules can be tested without the DigitalOcean API.
 
-import { isPrivateAddress, normalizeAddress } from "./address.mjs";
+import { isPrivateRuleAddress, normalizeAddress } from "./address.mjs";
 
 export const ADDRESS_RULE = "ip_addr";
 export const APP_RULE = "app";
@@ -31,7 +31,7 @@ export function isStandingIpRule(cluster, rule) {
  * stale, or "repaired" by adding an app rule over it.
  */
 export const isUnconfiguredPrivateRule = (cluster, rule) =>
-  rule.type === ADDRESS_RULE && !isStandingIpRule(cluster, rule) && isPrivateAddress(rule.value);
+  rule.type === ADDRESS_RULE && !isStandingIpRule(cluster, rule) && isPrivateRuleAddress(rule.value);
 
 /** Positions (1-based, as configured) of the standing addresses that no rule carries. Never the values. */
 function missingStandingPositions(cluster, rules) {

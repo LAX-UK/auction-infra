@@ -1,4 +1,4 @@
-import { isPrivateAddress, normalizeAddress } from "./address.mjs";
+import { isPrivateRuleAddress, normalizeAddress } from "./address.mjs";
 import { ADDRESS_RULE, FINDING, isStandingIpRule, standingIpsOf } from "./policy.mjs";
 
 export const LABEL = "db-access";
@@ -8,7 +8,7 @@ export const clusterMarker = (clusterId) => `<!-- db-access:${clusterId} -->`;
 export const clusterIssueTitle = (cluster) => `Database access: ${cluster.name}`;
 
 // A private-range address is never printed: it may be one of the app's egress addresses.
-const isPrivateAddressRule = (r) => r.type === ADDRESS_RULE && isPrivateAddress(r.value);
+const isPrivateAddressRule = (r) => r.type === ADDRESS_RULE && isPrivateRuleAddress(r.value);
 const shownValue = (r) => (isPrivateAddressRule(r) ? "private-range address, value not shown" : `\`${r.value}\``);
 const ruleLine = (r) => `\`${r.type}\` ${shownValue(r)} (rule \`${r.uuid}\`, created ${r.created_at})`;
 

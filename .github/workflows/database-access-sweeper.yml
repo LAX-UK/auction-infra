@@ -50,8 +50,9 @@ jobs:
           DIGITALOCEAN_DB_ACCESS_TOKEN: ${{ secrets.DIGITALOCEAN_DB_ACCESS_TOKEN }}
           DB_ACCESS_ENVIRONMENT: ${{ matrix.environment }}
           DB_ACCESS_CLUSTERS: ${{ vars.DB_ACCESS_CLUSTERS }}
-          # Optional secret (absent = no standing addresses). A secret, not a variable, so the app's
-          # egress addresses are masked in logs and never readable in plain text.
+          # Optional secret (absent = no standing addresses). A secret, not a variable, so the value
+          # is not readable in plain text; GitHub redacts the whole value in logs, and the sweeper also
+          # asks the runner to mask each address. Masking is exact-match only, so the sweeper prints none.
           DB_ACCESS_STANDING_IPS: ${{ secrets.DB_ACCESS_STANDING_IPS }}
           DB_ACCESS_SWEEPER_MODE: ${{ vars.DB_ACCESS_SWEEPER_MODE }}
           DB_ACCESS_STALE_AFTER_HOURS: ${{ vars.DB_ACCESS_STALE_AFTER_HOURS }}

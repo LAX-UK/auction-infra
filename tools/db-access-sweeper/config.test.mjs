@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { clustersForEnvironment, parseClusters, parseEnvironment, parseMode, parseStaleAfterMs, parseStandingIps, withStandingIps } from "./config.mjs";
-import { isPrivateAddress, normalizeAddress } from "./address.mjs";
+import { isPrivateAddress, isPrivateRuleAddress, normalizeAddress } from "./address.mjs";
 
 const entry = {
   environment: "test",
@@ -53,12 +53,22 @@ describe("config", () => {
     assert.deepEqual(c.standingIps, ips);
   });
 
+  it("skips a key for an unlisted cluster with a warning that names only its position", () => {
+    const other = "11111111-1111-1111-1111-111111111111";
+    const warnings = [];
+    const result = parseStandingIps(JSON.stringify({ [other]: ["10.9.9.9"], [cid]: ["10.114.0.5"] }), listed(), (l) => warnings.push(l));
+    assert.deepEqual([...result.keys()], [cid]);
+    assert.deepEqual(warnings, ["::warning::DB_ACCESS_STANDING_IPS key #1 is not a cluster in DB_ACCESS_CLUSTERS and is skipped"]);
+    assert.ok(!warnings.join("").includes(other) && !warnings.join("").includes("10.9.9.9"));
+    // an invalid value under an unlisted key is skipped too: it never reaches validation
+    assert.equal(parseStandingIps(JSON.stringify({ [other]: "junk" }), listed(), () => {}).size, 0);
+  });
+
   it("rejects a bad secret without echoing any of it", () => {
     const bad = (value) => () => standing(value);
     assert.throws(() => parseStandingIps("{nope", listed()), /not valid JSON/);
     assert.throws(bad([]), /JSON object keyed by cluster id/);
     assert.throws(bad({ nope: [] }), /key #1 must be a cluster id/);
-    assert.throws(bad({ "11111111-1111-1111-1111-111111111111": [] }), /key #1 is not a cluster/);
     assert.throws(bad({ [cid]: "10.114.0.5" }), /array of strings/);
     assert.throws(bad({ [cid]: [5] }), /key #1\[0\]/);
     assert.throws(bad({ [cid]: ["10.114.0.0/24"] }), /key #1\[0\] must be a single IPv4/);
@@ -108,5 +118,21 @@ describe("config", () => {
     assert.equal(parseEnvironment(" prod "), "prod");
     assert.throws(() => parseEnvironment(undefined), /test or prod/);
     assert.throws(() => parseEnvironment("dev"));
+  });
+});
+
+describe("isPrivateRuleAddress (rule side)", () => {
+  it("accepts a private network with any /0-32 prefix, decided by the network address", () => {
+    for (const v of ["10.114.0.5", "10.114.0.5/32", "10.114.16.0/20", "10.114.0.0/24", "172.16.0.0/12", "192.168.1.0/24", " 192.168.0.7 "]) {
+      assert.equal(isPrivateRuleAddress(v), true, v);
+    }
+  });
+  it("rejects public, wider-than-private and malformed values", () => {
+    for (const v of ["203.0.113.5/32", "203.0.113.0/24", "0.0.0.0/0", "10.0.0.0/33", "10.0.0.0/", "10.0.0.256", "172.32.0.0/16", "not-an-ip", "::1"]) {
+      assert.equal(isPrivateRuleAddress(v), false, v);
+    }
+  });
+  it("keeps the single-host check strict for configured standing addresses", () => {
+    assert.equal(isPrivateAddress("10.114.16.0/20"), false);
   });
 });

@@ -44,7 +44,7 @@ variable "repository_clone_url" {
 variable "app_private_network" {
   type        = bool
   default     = false
-  description = "Private networking for the test app. When true, the app joins the Postgres cluster's VPC (default-lon1) and its own runtime connections (all DATABASE_URL* variables, REDIS_URL, and the in-app migrate job) use the clusters' private hostnames. Outputs and the postgresql provider used by CI keep the public hosts. Any change redeploys the app. To roll back, first switch the database firewalls off (or back to a trusted rule: clear app_egress_ips), then set this back to false and apply; switching the private network off while a firewall trusts only the egress addresses would shut the app out."
+  description = "Private networking for the test app. When true, the app joins the Postgres cluster's VPC (default-lon1) and its own runtime connections (all DATABASE_URL* variables, REDIS_URL, and the in-app migrate job) use the clusters' private hostnames. Outputs and the postgresql provider used by CI keep the public hosts. Any change redeploys the app. To roll back, first switch the database firewalls off, then set this back to false and apply. Switch the firewalls off before the private network: while a firewall trusts only the egress addresses, switching the private network off would shut the app out, and the app rule does not admit the app."
 }
 
 # Prebuilt-image deploys. Default "github" keeps build-on-DO so this change is inert.

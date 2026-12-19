@@ -52,7 +52,7 @@ variable "app_git_branch" {
 variable "app_private_network" {
   type        = bool
   default     = false
-  description = "Private networking for the prod app. When true, the app joins the Postgres cluster's VPC (default-lon1) and its own runtime connections (all DATABASE_URL* variables, REDIS_URL, and the in-app migrate job) use the clusters' private hostnames. Outputs, the postgresql provider and the rbac module keep the public hosts. Any change redeploys the app. To roll back, first switch the database firewalls off (or back to a trusted rule: clear app_egress_ips), then set this back to false and apply; switching the private network off while a firewall trusts only the egress addresses would shut the app out. An owner-approved change on prod."
+  description = "Private networking for the prod app. When true, the app joins the Postgres cluster's VPC (default-lon1) and its own runtime connections (all DATABASE_URL* variables, REDIS_URL, and the in-app migrate job) use the clusters' private hostnames. Outputs, the postgresql provider and the rbac module keep the public hosts. Any change redeploys the app. To roll back, first switch the database firewalls off, then set this back to false and apply. Switch the firewalls off before the private network: while a firewall trusts only the egress addresses, switching the private network off would shut the app out, and the app rule does not admit the app. An owner-approved change on prod."
 }
 
 # Prebuilt-image deploys (see docker/migrate.Dockerfile + .github/workflows/build-images.yml).

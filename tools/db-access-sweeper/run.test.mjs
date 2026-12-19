@@ -228,6 +228,24 @@ describe("firewall holds private egress rules the sweeper has no standing addres
     assert.ok(!api.rules.some((r) => r.type === "app"));
   });
 
+  it("also protects an old private CIDR rule: report never prints it, enforce writes nothing and adds no app rule", async () => {
+    const cidr = [addr("net20", "10.114.16.0/20", old), addr("net24", "192.168.7.0/24", old)];
+    const reportApi = fakeApi(cidr);
+    const issues = fakeIssues();
+    const lines = [];
+    await sweepCluster({ cluster: noIps, mode: "report", ...base, api: reportApi, issues, log: (l) => lines.push(l) });
+    const shown = JSON.stringify(issues.list) + lines.join("\n");
+    assert.ok(!shown.includes("10.114.16") && !shown.includes("192.168.7"), "the value is never printed");
+    assert.match(issues.list[0].body, /private-range address rule that is not a configured standing address/);
+    assert.ok(!/Address rule older than the limit/.test(issues.list[0].body));
+    assert.equal(reportApi.state.writes.length, 0);
+
+    const enforceApi = fakeApi(cidr);
+    await sweepCluster({ cluster: noIps, mode: "enforce", ...base, api: enforceApi, issues: fakeIssues(), log: () => {} });
+    assert.equal(enforceApi.state.writes.length, 0);
+    assert.ok(!enforceApi.rules.some((r) => r.type === "app"));
+  });
+
   it("logs a prod private-range rule on the access log without its value", async () => {
     const prod = { ...noIps, environment: "prod", name: "lax-prod-postgres" };
     const issues = fakeIssues();
