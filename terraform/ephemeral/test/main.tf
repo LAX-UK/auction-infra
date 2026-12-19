@@ -415,6 +415,8 @@ locals {
         { key = "POSTMARK_WEBHOOK_BASIC_AUTH", value = var.postmark_webhook_basic_auth, type = "SECRET", scope = "RUN_TIME" },
         # Client replies to enquiry emails (docs/integrations/postmark-inbound.md in the monorepo). Off until the flag is true.
         { key = "ENQUIRY_INBOUND_REPLIES_ENABLED", value = var.enquiry_inbound_replies_enabled ? "true" : "false", type = "GENERAL", scope = "RUN_TIME" },
+        # Staff answers from Bid admin go out by email; the api refuses this on while inbound replies are off.
+        { key = "ENQUIRY_STAFF_REPLIES_ENABLED", value = var.enquiry_inbound_replies_enabled && var.enquiry_staff_replies_enabled ? "true" : "false", type = "GENERAL", scope = "RUN_TIME" },
         { key = "ENQUIRY_REPLY_TO_ADDRESS", value = var.enquiry_reply_to_address, type = "GENERAL", scope = "RUN_TIME" },
         { key = "ENQUIRY_REPLY_TOKEN_SECRET", value = var.enquiry_reply_token_secret, type = "SECRET", scope = "RUN_TIME" },
         { key = "POSTMARK_INBOUND_WEBHOOK_BASIC_AUTH", value = var.postmark_inbound_webhook_basic_auth, type = "SECRET", scope = "RUN_TIME" },
