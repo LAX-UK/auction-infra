@@ -8,8 +8,12 @@
 #   db-access break-glass <test|prod> --open --confirm-open-all [--reason TEXT] [--owner-approved] [--yes]
 #
 # When the app reaches its databases over the VPC, the standing rules are the
-# app's private egress addresses (ip_addr rules), not the app rule. They are read
-# from the app (doctl apps get) and their values are never printed.
+# app's private egress addresses (ip_addr rules), not the app rule. open, status
+# and break-glass --open recognise them by their address alone (a private IPv4
+# host rule), so the narrow database token is enough. Only break-glass
+# --restore-app reads the app (doctl apps get, with the operator's own doctl
+# context). Egress addresses are never printed. Do not run this script with
+# bash -x: tracing would print them.
 #
 # Needs doctl, jq and curl. Cluster and app ids are read from the same JSON the
 # sweeper uses (the DB_ACCESS_CLUSTERS repository variable): set the
@@ -110,34 +114,57 @@ fw_remove() { doctl databases firewalls remove "$1" --uuid "$2" >/dev/null; }
 
 has_app_rule() { printf '%s' "$1" | jq -e --arg a "$2" 'any(.[]; .type == "app" and .value == $a)' >/dev/null; }
 
-# load_egress <app-id>: sets EGRESS_JSON to the sorted JSON array of the app's
-# private VPC egress addresses (without /32), "[]" when it has none. Entries are
-# objects with .ip or plain strings; only 10/8, 172.16/12 and 192.168/16 count.
-# A failed read stops the script: it is never mistaken for "no egress address".
-EGRESS_JSON="[]"
-read_egress() {
-  local out
-  EGRESS_JSON="[]"
-  out="$(doctl apps get "$1" --output json 2>/dev/null)" || return 1
-  EGRESS_JSON="$(printf '%s' "$out" | jq -c '
-    def private: (split(".") | map(tonumber)) as $o
-      | ($o | all(. <= 255))
-        and ($o[0] == 10 or ($o[0] == 172 and $o[1] >= 16 and $o[1] <= 31) or ($o[0] == 192 and $o[1] == 168));
-    [(.[0].vpc.egress_ips // [])[] | (if type == "object" then .ip else . end) | select(type == "string")
-      | sub("/32$"; "") | select(test("^[0-9]{1,3}(\\.[0-9]{1,3}){3}$")) | select(private)] | unique' 2>/dev/null)" \
-    || { EGRESS_JSON="[]"; return 1; }
+# jq definitions shared by every filter below. Strict IPv4 (no leading zeros),
+# private ranges 10/8, 172.16/12 and 192.168/16, as in the sweeper.
+read -r -d '' JQ_NET <<'JQDEFS' || true
+  def v4: test("^(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){3}$");
+  def priv: (split(".") | map(tonumber)) as $o
+    | $o[0] == 10 or ($o[0] == 172 and $o[1] >= 16 and $o[1] <= 31) or ($o[0] == 192 and $o[1] == 168);
+  def priv_ip: v4 and priv;
+  # a single private host rule, optional /32: taken as an app egress rule
+  def host_rule: .type == "ip_addr" and ((.value // "") | tostring | sub("/32$"; "") | priv_ip);
+  # any ip_addr rule whose address part is private, whatever its prefix
+  def addr_rule: .type == "ip_addr" and ((.value // "") | tostring | sub("/[0-9]+$"; "") | priv_ip);
+JQDEFS
+
+# has_private_host_rule / has_private_addr_rule <rules-json>
+has_private_host_rule() { printf '%s' "$1" | jq -e "$JQ_NET"' any(.[]; host_rule)' >/dev/null; }
+has_private_addr_rule() { printf '%s' "$1" | jq -e "$JQ_NET"' any(.[]; addr_rule)' >/dev/null; }
+
+# sanitize: drops every dotted-quad and every 10.x, 172.x or 192.x address from text
+sanitize() {
+  sed -E 's/[0-9]{1,3}(\.[0-9]{1,3}){3}(\/[0-9]+)?/[address]/g; s/(10|172|192)\.[0-9][0-9.\/]*/[address]/g'
 }
 
-load_egress() {
-  read_egress "$1" || die "could not read the egress addresses of app $1; nothing was changed"
+# read_egress <app-id>: sets EGRESS_JSON to the sorted JSON array of the app's
+# private VPC egress addresses (without /32), "[]" when it has none. Entries are
+# objects with .ip or plain strings. The one doctl call runs without the narrow
+# database token, so doctl uses the operator's own context. Returns 1 (and sets
+# READ_ERR, with no addresses in it) unless the output is exactly one app with
+# this id: an empty, null or [] answer is a failed read, never "no addresses".
+EGRESS_JSON="[]" READ_ERR=""
+read_egress() {
+  local out errf parsed
+  EGRESS_JSON="[]" READ_ERR=""
+  errf="$(mktemp)"
+  out="$(env -u DIGITALOCEAN_ACCESS_TOKEN doctl apps get "$1" --output json 2>"$errf")" || {
+    READ_ERR="$(sanitize <"$errf" | head -c 300)"; rm -f "$errf"; return 1; }
+  rm -f "$errf"
+  parsed="$(printf '%s' "$out" | jq -c --arg app "$1" "$JQ_NET"'
+    if type == "array" and length == 1 and (.[0] | type) == "object" and .[0].id == $app
+    then [(.[0].vpc.egress_ips // [])[] | (if type == "object" then .ip else . end) | select(type == "string")
+      | sub("/32$"; "") | select(priv_ip)] | unique
+    else error("unexpected app output") end' 2>/dev/null)" && [ -n "$parsed" ] \
+    || { READ_ERR="unexpected output"; return 1; }
+  EGRESS_JSON="$parsed"
 }
 
 egress_mode() { [ "$EGRESS_JSON" != "[]" ]; }
 
 # egress_missing <rules-json>: the egress addresses with no ip_addr rule (with or without /32)
 egress_missing() {
-  printf '%s' "$1" | jq -c --argjson e "$EGRESS_JSON" \
-    '. as $r | [$e[] | select(. as $ip | any($r[]; .type == "ip_addr" and (.value == $ip or .value == ($ip + "/32"))) | not)]'
+  EG_LIST="$EGRESS_JSON" jq -c '(env.EG_LIST | fromjson) as $e
+    | . as $r | [$e[] | select(. as $ip | any($r[]; .type == "ip_addr" and (.value == $ip or .value == ($ip + "/32"))) | not)]' <<<"$1"
 }
 
 # address_uuid <rules-json> <address>: uuid of the ip_addr rule for the address
@@ -215,14 +242,8 @@ cmd_open() {
     info "The $env $engine cluster has no trusted sources, so nothing needs opening."
     return 0
   fi
-  if ! has_app_rule "$rules" "$app"; then
-    load_egress "$app"
-    if egress_mode; then
-      [ "$(egress_missing "$rules")" = "[]" ] \
-        || die "the standing app egress address rule is missing on the $env $engine cluster: the app may be locked out. See: db-access break-glass $env --restore-app"
-    else
-      die "the standing app rule is missing on the $env $engine cluster: the app may be locked out. See: db-access break-glass $env --restore-app"
-    fi
+  if ! has_app_rule "$rules" "$app" && ! has_private_host_rule "$rules"; then
+    die "the standing app rule or app egress address rule is missing on the $env $engine cluster: the app may be locked out. See: db-access break-glass $env --restore-app"
   fi
 
   info "This will add a rule for your address $addr/32 on the $env $engine cluster."
@@ -296,22 +317,16 @@ cmd_status() {
       info "  no rules: the cluster accepts connections from any address"
       continue
     fi
-    load_egress "$app"
-    printf '%s' "$rules" | jq -r --arg app "$app" --argjson eg "$EGRESS_JSON" --argjson limit "$STALE_AFTER_SECONDS" '
-      ($eg | length > 0) as $egmode
-      | .[] | ((.value // "") | tostring | sub("/32$"; "")) as $v
-      | (.type == "ip_addr" and ($eg | index($v)) != null) as $egr
-      | (try ((now - ((.created_at // "") | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) | floor) catch null) as $age
-      | "  \(.type)\t\(if $egr then "app egress address (value not shown)" else .value end)\t\(.uuid)\t" + (if $age == null then "age unknown" else "age \($age / 60 | floor)m" end) + "\t"
-        + (if $egr then "standing"
-           elif .type == "app" and $egmode then "unexpected: the app rule does not admit the app on the VPC"
+    printf '%s' "$rules" | jq -r --arg app "$app" --argjson limit "$STALE_AFTER_SECONDS" "$JQ_NET"'
+      .[] | (try ((now - ((.created_at // "") | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601)) | floor) catch null) as $age
+      | "  \(.type)\t\(if addr_rule then "(value not shown)" else .value end)\t\(.uuid)\t" + (if $age == null then "age unknown" else "age \($age / 60 | floor)m" end) + "\t"
+        + (if host_rule then "private address (taken as app egress; the sweeper keeps it)"
+           elif addr_rule then "private range (value not shown; the sweeper keeps it)"
            elif .type == "ip_addr" then (if $age == null then "unexpected: creation time unreadable" elif $age > $limit then "STALE: the sweeper removes it" else "temporary" end)
            elif .type == "app" and .value == $app then "standing"
            else "unexpected" end)'
-    if egress_mode; then
-      [ "$(egress_missing "$rules")" = "[]" ] || info "  warning: a standing app egress address rule is missing"
-    else
-      has_app_rule "$rules" "$app" || info "  warning: the standing app rule is missing"
+    if ! has_app_rule "$rules" "$app" && ! has_private_host_rule "$rules"; then
+      info "  warning: the standing app rule or app egress address rule is missing"
     fi
   done < <(env_engines "$env")
 }
@@ -338,13 +353,14 @@ standing_present() {
 }
 
 # restore_standing <cluster-id> <app-id>: adds what is missing (RULES is current).
-# Egress addresses are written without echoing them, even in error text.
+# Egress addresses are written without echoing them: doctl's error text is shown
+# with every address removed.
 restore_standing() {
   if ! egress_mode; then fw_append "$1" "app:$2"; return; fi
-  local ip
+  local ip err
   while read -r ip; do
     [ -n "$ip" ] || continue
-    fw_append "$1" "ip_addr:$ip" 2>/dev/null || return 1
+    err="$(fw_append "$1" "ip_addr:$ip" 2>&1)" || { printf '%s\n' "$err" | sanitize >&2; return 1; }
   done < <(egress_missing "$RULES" | jq -r '.[]')
 }
 
@@ -354,7 +370,12 @@ break_glass_restore() {
     id="$(cluster_field "$env" "$engine" cluster_id)"
     app="$(cluster_field "$env" "$engine" app_id)"
     fetch_rules "$id"
-    load_egress "$app"
+    # The app's own egress addresses need app read access in the operator's doctl
+    # context. When the app cannot be read: with private rules on the cluster stop,
+    # otherwise fall back to the app rule as before.
+    if ! read_egress "$app" && has_private_addr_rule "$RULES"; then
+      die "reading the app's egress addresses needs app read access in your own doctl context (${READ_ERR:-no detail}); nothing was changed on $env $engine"
+    fi
     if standing_present "$RULES" "$app"; then
       if egress_mode; then info "$env $engine: the app egress address rules are already present."
       else info "$env $engine: the app rule is already present."; fi
@@ -400,16 +421,14 @@ break_glass_open() {
     id="$(cluster_field "$env" "$engine" cluster_id)"
     fetch_rules "$id"
     count=0
-    # Best effort: a failed app read only loses the egress ordering below.
-    read_egress "$(cluster_field "$env" "$engine" app_id)" || true
-    # Address and other rules first, app and app egress rules last: if a removal
-    # fails part way the app is never the one locked out.
+    # Address and other rules first; app rules and private-range address rules
+    # (the app's egress rules) last: if a removal fails part way the app is never
+    # the one locked out. No app read is needed for this.
     while read -r uuid; do
       [ -n "$uuid" ] || continue
       fw_remove "$id" "$uuid" || die "removing rule $uuid failed on $env $engine; stopped. Rules removed so far: $count. Check: db-access status $env"
       count=$((count + 1))
-    done < <(printf '%s' "$RULES" | jq -r --argjson e "$EGRESS_JSON" \
-      'sort_by((.value | tostring | sub("/32$"; "")) as $v | .type == "app" or (.type == "ip_addr" and ($e | index($v)) != null)) | .[].uuid')
+    done < <(printf '%s' "$RULES" | jq -r "$JQ_NET"'sort_by(.type == "app" or addr_rule) | .[].uuid')
     sleep "$SETTLE_SECONDS"
     fetch_rules "$id"
     [ "$(printf '%s' "$RULES" | jq 'length')" = 0 ] || die "rules remain on $env $engine after removal; check with: db-access status $env"
