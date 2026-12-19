@@ -57,7 +57,37 @@ run "operator_paths_stay_public" {
   }
 
   assert {
-    condition     = can(regex("output \"database_url_auth\" \\{\\s*value\\s*=\\s*local\\.database_url_auth", output.outputs_tf)) && can(regex("output \"redis_uri\"[^}]*module\\.redis\\.uri|module\\.redis\\.uri", output.outputs_tf)) && !can(regex("private", output.outputs_tf))
+    condition     = can(regex("output \"database_url_auth\" \\{\\s*value\\s*=\\s*local\\.database_url_auth", output.outputs_tf)) && can(regex("output \"database_url_api\" \\{\\s*value\\s*=\\s*local\\.database_url_api", output.outputs_tf)) && can(regex("output \"database_url_shop\" \\{\\s*value\\s*=\\s*local\\.database_url_shop", output.outputs_tf)) && can(regex("output \"database_url_worker\" \\{\\s*value\\s*=\\s*local\\.database_url_worker", output.outputs_tf))
+    error_message = "the auth, api, shop and worker database_url outputs used by CI must keep the public URLs"
+  }
+
+  assert {
+    condition     = can(regex("output \"redis_uri\" \\{[^}]*module\\.redis\\.uri", output.outputs_tf)) && !can(regex("private_(host|uri)", output.outputs_tf))
     error_message = "stack outputs used by CI must keep public hosts"
+  }
+}
+
+run "database_firewalls_trust_the_egress_addresses_but_stay_off" {
+  module {
+    source = "../../modules/stack-source"
+  }
+
+  variables {
+    stack_dir = "."
+  }
+
+  assert {
+    condition     = can(regex("variable \"app_egress_ips\" \\{[^}]*default\\s*=\\s*\\[\\]", output.variables_tf))
+    error_message = "app_egress_ips must default to an empty list so merging changes nothing"
+  }
+
+  assert {
+    condition     = length(regexall("standing_ips\\s*=\\s*var\\.app_egress_ips", output.trusted_sources_tf)) == 2 && length(regexall("(?m)^\\s*enabled\\s*=\\s*false", output.trusted_sources_tf)) == 2
+    error_message = "both database firewall calls must pass standing_ips = var.app_egress_ips and stay enabled = false"
+  }
+
+  assert {
+    condition     = can(regex("check \"app_private_network_clusters_share_a_vpc\"", output.trusted_sources_tf)) && can(regex("module\\.postgres\\.private_network_uuid\\s*==\\s*module\\.redis\\.private_network_uuid", output.trusted_sources_tf))
+    error_message = "the stack must check that Postgres and Valkey share a VPC when app_private_network is on"
   }
 }

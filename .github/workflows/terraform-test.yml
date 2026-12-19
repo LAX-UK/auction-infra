@@ -36,12 +36,11 @@ jobs:
           grep -Eq '\^\[0-9a-f\]\{40\}\$' variables.tf
           terraform init -backend=false -input=false
           terraform validate
-      - name: Private network switch contract (test stack)
-        if: matrix.env == 'test'
-        working-directory: terraform/ephemeral/test
+      - name: Private network switch contract
+        working-directory: terraform/ephemeral/${{ matrix.env }}
         run: |
           set -euo pipefail
-          terraform fmt -check private-network.tftest.hcl ../../modules/stack-source/main.tf ../../modules/postgres-cluster/outputs.tf ../../modules/redis-cluster/outputs.tf
+          terraform fmt -check private-network.tftest.hcl trusted_sources.tf ../../modules/stack-source/main.tf ../../modules/postgres-cluster/outputs.tf ../../modules/redis-cluster/outputs.tf
           terraform test -filter=private-network.tftest.hcl
       - name: Art-identity ingress prefix contract
         if: matrix.env == 'test'
@@ -57,9 +56,8 @@ jobs:
           set -euo pipefail
           terraform fmt -check account-component.tftest.hcl cutover_settings.tf subject_exports.tf ../../modules/digitalocean-app/outputs.tf
           terraform test -filter=account-component.tftest.hcl
-      - name: Database firewalls stay off (test stack)
-        if: matrix.env == 'test'
-        working-directory: terraform/ephemeral/test
+      - name: Database firewalls stay off
+        working-directory: terraform/ephemeral/${{ matrix.env }}
         run: |
           set -euo pipefail
           terraform fmt -check trusted_sources.tf variables.tf

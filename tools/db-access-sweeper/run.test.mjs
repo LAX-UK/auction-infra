@@ -151,3 +151,54 @@ describe("deterministic issue body", () => {
     assert.equal(edits.length, 0);
   });
 });
+
+describe("standing addresses", () => {
+  const cluster = { ...CLUSTER, standingIps: ["10.114.0.5", "10.114.0.6"] };
+  const ip1 = addr("s1", "10.114.0.5", "2026-11-01T00:00:00Z");
+  const ip2 = addr("s2", "10.114.0.6", "2026-11-01T00:00:00Z");
+  const run = (over) => sweepCluster({ cluster, mode: "report", ...base, ...over });
+
+  it("is clean and opens no issue when the standing addresses are all there", async () => {
+    const api = fakeApi([ip1, ip2]);
+    const issues = fakeIssues();
+    await run({ api, issues, mode: "enforce" });
+    assert.equal(api.state.writes.length, 0);
+    assert.equal(issues.list.length, 0);
+  });
+
+  it("reports a missing standing address without printing any address", async () => {
+    const issues = fakeIssues();
+    const lines = [];
+    await run({ api: fakeApi([ip1]), issues, log: (l) => lines.push(l) });
+    const body = issues.list[0].body;
+    assert.match(body, /1 of 2 standing address rules \(#2/);
+    assert.match(body, /standing address #1/);
+    assert.ok(!body.includes("10.114.0"), "the issue must not carry standing addresses");
+    assert.ok(!lines.join("\n").includes("10.114.0"), "the log must not carry standing addresses");
+  });
+
+  it("restores the missing standing address in enforce mode and keeps the rest", async () => {
+    const api = fakeApi([ip1, appRule]);
+    const issues = fakeIssues();
+    await run({ api, issues, mode: "enforce" });
+    assert.deepEqual(api.rules.map((r) => r.value).sort(), ["10.114.0.5", "10.114.0.6", CLUSTER.appId].sort());
+    assert.match(issues.list[0].body, /Restored 1 standing address rule/);
+    assert.ok(!issues.list[0].body.includes("10.114.0"));
+  });
+
+  it("reports an app rule as unexpected and never removes it", async () => {
+    const api = fakeApi([appRule, ip1, ip2]);
+    const issues = fakeIssues();
+    await run({ api, issues, mode: "enforce" });
+    assert.equal(api.state.writes.length, 0);
+    assert.ok(api.rules.some((r) => r.type === "app"));
+    assert.match(issues.list[0].body, /Unexpected rule/);
+  });
+
+  it("never logs standing addresses on the prod access log", async () => {
+    const prod = { ...cluster, name: "lax-prod-postgres", environment: "prod" };
+    const issues = fakeIssues();
+    await run({ cluster: prod, api: fakeApi([ip1, ip2]), issues });
+    assert.equal(issues.list.find((i) => i.title === PROD_LOG_TITLE), undefined);
+  });
+});

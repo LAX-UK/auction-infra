@@ -6,6 +6,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENVIRONMENTS = new Set(["test", "prod"]);
 const ENGINES = new Set(["postgres", "valkey"]);
 
+const IPV4 = /^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\/32)?$/;
+export const MAX_STANDING_IPS = 5;
+
 export const DEFAULT_STALE_AFTER_HOURS = 3;
 // Door-opening jobs are capped at 150 minutes, so a limit below this would sweep a live job's rule.
 export const MIN_STALE_AFTER_HOURS = 2.5;
@@ -31,6 +34,34 @@ export function parseStaleAfterMs(hours) {
     );
   }
   return parsed * 3_600_000;
+}
+
+/** An address with and without "/32" is the same rule. */
+export const normalizeAddress = (value) => String(value).replace(/\/32$/, "");
+
+/**
+ * The optional `standing_ips` (or `standingIps`) of a cluster: the app's VPC egress addresses that the
+ * firewall trusts instead of the app rule. Error messages name the position, never the address.
+ * Absent or empty means the app rule is expected, as before.
+ */
+function parseStandingIps(entry, where) {
+  if (entry.standing_ips !== undefined && entry.standingIps !== undefined) {
+    throw new Error(`${where} must set standing_ips or standingIps, not both`);
+  }
+  const raw = entry.standing_ips ?? entry.standingIps;
+  if (raw === undefined || raw === null) return [];
+  if (!Array.isArray(raw)) throw new Error(`${where}.standing_ips must be an array of strings`);
+  if (raw.length > MAX_STANDING_IPS) throw new Error(`${where}.standing_ips holds at most ${MAX_STANDING_IPS} addresses`);
+  const seen = new Set();
+  return raw.map((value, i) => {
+    if (typeof value !== "string" || !IPV4.test(value.trim())) {
+      throw new Error(`${where}.standing_ips[${i}] must be a single IPv4 address (x.x.x.x or x.x.x.x/32)`);
+    }
+    const address = normalizeAddress(value.trim());
+    if (seen.has(address)) throw new Error(`${where}.standing_ips[${i}] is listed twice`);
+    seen.add(address);
+    return value.trim();
+  });
 }
 
 export function parseClusters(json) {
@@ -61,6 +92,7 @@ export function parseClusters(json) {
       clusterId: clusterId.toLowerCase(),
       appId: appId.toLowerCase(),
       expectLocked: entry.expect_locked === true,
+      standingIps: parseStandingIps(entry, where),
     };
   });
 }

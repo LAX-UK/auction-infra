@@ -206,6 +206,19 @@ locals {
   database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
   database_url_worker = "postgresql://worker_app:${urlencode(random_password.worker_app.result)}@${module.postgres.host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+
+  # Host choice for the app's own runtime connections, in one place. When var.app_private_network
+  # is true the app (attached to the VPC) uses the clusters' private hostnames; otherwise the
+  # public ones, exactly as before. The public locals above (database_url_*), the postgresql
+  # provider, the rbac module and the stack outputs stay public on purpose: CI jobs and the
+  # postgresql provider run outside the VPC.
+  app_db_host             = var.app_private_network ? module.postgres.private_host : module.postgres.host
+  app_database_url_auth   = "postgresql://auth_app:${urlencode(random_password.auth_app.result)}@${local.app_db_host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+  app_database_url_api    = "postgresql://api_app:${urlencode(random_password.api_app.result)}@${local.app_db_host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+  app_database_url_worker = "postgresql://worker_app:${urlencode(random_password.worker_app.result)}@${local.app_db_host}:${module.postgres.port}/${module.postgres.database_name}?sslmode=require"
+  app_database_url_owner  = var.app_private_network ? module.postgres.owner_private_uri : module.postgres.owner_uri
+  app_redis_uri           = var.app_private_network ? module.redis.private_uri : module.redis.uri
+  app_vpc_id              = var.app_private_network ? module.postgres.private_network_uuid : null
   auth_sentry_env = [
     for item in local.sentry_env_for["auth"] :
     item if !contains(["SENTRY_AUTH_TOKEN", "SENTRY_ORG"], item.key)
@@ -258,12 +271,12 @@ locals {
       domain            = local.domain.api
       primary_domain    = false
       env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.sentry_env_for["api"], local.org_module_hidden_env_api, [
-        { key = "DATABASE_URL", value = local.database_url_api, type = "SECRET", scope = "RUN_TIME" },
-        { key = "DATABASE_URL_API", value = local.database_url_api, type = "SECRET", scope = "RUN_TIME" },
-        { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL", value = local.app_database_url_api, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_API", value = local.app_database_url_api, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_AUTH", value = local.app_database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_POOL_MAX", value = "8", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = local.app_redis_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "LAX_ACCOUNT_PUBLIC_ORIGIN", value = local.account_public_origin, type = "GENERAL", scope = "RUN_TIME" },
@@ -345,13 +358,13 @@ locals {
       domain                             = local.domain.auth
       primary_domain                     = false
       env = concat(local.common_secret_env, local.email_common_env, local.phone_verification_common_env, local.auth_sentry_env, [
-        { key = "DATABASE_URL", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
-        { key = "DATABASE_URL_AUTH", value = local.database_url_auth, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL", value = local.app_database_url_auth, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_AUTH", value = local.app_database_url_auth, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         # Required: apps/auth uses Redis to push BullMQ jobs from the Better Auth send-verification /
         # send-reset-password / databaseHooks.user.create.after hooks via IEmailService.enqueue().
         { key = "DATABASE_POOL_MAX", value = "8", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = local.app_redis_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_PUBLIC_URL", value = local.api_public_url, type = "GENERAL", scope = "RUN_TIME" },
         { key = "WEB_ORIGIN", value = local.web_origin, type = "GENERAL", scope = "RUN_TIME" },
         { key = "SHOP_ORIGIN", value = "https://${local.domain.shop}", type = "GENERAL", scope = "RUN_TIME" },
@@ -395,7 +408,7 @@ locals {
         [
           { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
           { key = "APP_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-          { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+          { key = "REDIS_URL", value = local.app_redis_uri, type = "SECRET", scope = "RUN_TIME" },
           { key = "API_URL", value = local.api_internal_url, type = "GENERAL", scope = "RUN_TIME" },
           # Read by the release build only; remove with JWKS_URL after the cutover.
           { key = "OIDC_ISSUER", value = local.oidc_issuer_url, type = "GENERAL", scope = "RUN_TIME" },
@@ -450,11 +463,11 @@ locals {
       env = concat(local.email_common_env, local.sentry_env_for["worker"], [
         { key = "NODE_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
         { key = "APP_ENV", value = "production", type = "GENERAL", scope = "RUN_AND_BUILD_TIME" },
-        { key = "DATABASE_URL", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
-        { key = "DATABASE_URL_WORKER", value = local.database_url_worker, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL", value = local.app_database_url_worker, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_WORKER", value = local.app_database_url_worker, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_POOL_MAX", value = "8", type = "GENERAL", scope = "RUN_TIME" },
-        { key = "REDIS_URL", value = module.redis.uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "REDIS_URL", value = local.app_redis_uri, type = "SECRET", scope = "RUN_TIME" },
         { key = "LOG_LEVEL", value = "info", type = "GENERAL", scope = "RUN_TIME" },
         { key = "STORAGE_DRIVER", value = "s3", type = "GENERAL", scope = "RUN_TIME" },
         { key = "S3_BUCKET", value = "lax-media", type = "GENERAL", scope = "RUN_TIME" },
@@ -506,7 +519,7 @@ locals {
       instance_size   = "professional-xs"
       instance_count  = 1
       env = concat([
-        { key = "DATABASE_URL_OWNER", value = module.postgres.owner_uri, type = "SECRET", scope = "RUN_TIME" },
+        { key = "DATABASE_URL_OWNER", value = local.app_database_url_owner, type = "SECRET", scope = "RUN_TIME" },
         { key = "DATABASE_CA_CERT", value = module.postgres.ca_certificate, type = "SECRET", scope = "RUN_TIME" },
         { key = "AUTH_APP_DB_PASSWORD", value = random_password.auth_app.result, type = "SECRET", scope = "RUN_TIME" },
         { key = "API_APP_DB_PASSWORD", value = random_password.api_app.result, type = "SECRET", scope = "RUN_TIME" },
@@ -527,6 +540,7 @@ module "app" {
   image_tag            = var.app_image_tag
   docr_registry_name   = var.docr_registry_name
   components           = local.components
+  vpc_id               = local.app_vpc_id
   path_routes = [
     {
       authority   = local.domain.web

@@ -49,6 +49,12 @@ variable "app_git_branch" {
   description = "Git branch App Platform builds from (must exist on GitHub)."
 }
 
+variable "app_private_network" {
+  type        = bool
+  default     = false
+  description = "Private networking for the prod app. When true, the app joins the Postgres cluster's VPC (default-lon1) and its own runtime connections (all DATABASE_URL* variables, REDIS_URL, and the in-app migrate job) use the clusters' private hostnames. Outputs, the postgresql provider and the rbac module keep the public hosts. Any change redeploys the app. Set back to false and apply to roll back. An owner-approved change on prod."
+}
+
 # Prebuilt-image deploys (see docker/migrate.Dockerfile + .github/workflows/build-images.yml).
 # Default "github" keeps the current build-on-DO behavior so applying this change is inert.
 # Set to "image" (TF_VAR_app_deploy_source=image) ONLY after the DOCR registry exists and CI
@@ -1082,4 +1088,17 @@ variable "atg_sso_return_hosts" {
   type        = string
   default     = "auctions.lax.bid"
   description = "Comma-separated hosts a white-label sign-in may return to and a sign-out may go back to."
+}
+
+variable "app_egress_ips" {
+  type        = list(string)
+  default     = []
+  description = "The app's VPC egress private addresses, read after the app joins the VPC (app_private_network = true). Used as the database firewalls' standing rule in place of the app rule. Empty keeps the app rule. Has no effect while the firewalls are switched off."
+}
+
+variable "bootstrap_trusted_ips" {
+  type        = list(string)
+  default     = []
+  sensitive   = true
+  description = "Address of the job that creates the database firewalls, so it keeps access after its own apply. Used at creation only. Empty means none. Has no effect while the firewalls are switched off."
 }

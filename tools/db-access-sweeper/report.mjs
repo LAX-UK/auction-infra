@@ -1,4 +1,4 @@
-import { FINDING } from "./policy.mjs";
+import { FINDING, isStandingIpRule, standingIpsOf } from "./policy.mjs";
 
 export const LABEL = "db-access";
 export const PROD_LOG_TITLE = "Prod database access log";
@@ -20,6 +20,11 @@ function findingLine(f, mode) {
       const verb = mode === "enforce" ? "Will be restored" : "Would be restored (report mode)";
       return `- The standing \`app\` rule for app \`${f.appId}\` is missing. ${verb}.`;
     }
+    case FINDING.STANDING_IP_MISSING: {
+      const verb = mode === "enforce" ? "Will be restored" : "Would be restored (report mode)";
+      const which = f.positions.map((p) => `#${p}`).join(", ");
+      return `- ${f.positions.length} of ${f.total} standing address rules (${which}, in the configured order) missing. ${verb}.`;
+    }
     case FINDING.CLUSTER_OPEN:
       return f.expectedLocked
         ? "- The cluster has no rules at all, but it is expected to be locked. Alert only: the sweeper does not re-lock it."
@@ -33,6 +38,7 @@ function actionLines(actions) {
   const lines = [];
   for (const r of actions.removed) lines.push(`- Removed address rule ${ruleLine(r)}.`);
   if (actions.restoredApp) lines.push("- Restored the standing `app` rule.");
+  if (actions.restoredStandingIps > 0) lines.push(`- Restored ${actions.restoredStandingIps} standing address rule(s).`);
   for (const s of actions.skipped) lines.push(`- Not removed, ${s.reason}: ${ruleLine(s.rule)}.`);
   if (actions.verified === false) lines.push("- The change could not be confirmed after three attempts. It will be retried on the next run.");
   return lines;
@@ -40,7 +46,14 @@ function actionLines(actions) {
 
 /** True when this cluster needs an open issue. */
 export function needsIssue(findings, actions) {
-  return findings.length > 0 || actions.removed.length > 0 || actions.restoredApp || actions.skipped.length > 0;
+  return findings.length > 0 || actions.removed.length > 0 || actions.restoredApp || actions.restoredStandingIps > 0 || actions.skipped.length > 0;
+}
+
+// A standing address is shown by its position in the configured list, never by value.
+function tableValue(cluster, rule) {
+  if (!isStandingIpRule(cluster, rule)) return rule.value;
+  const normalize = (v) => String(v).replace(/\/32$/, "");
+  return `standing address #${standingIpsOf(cluster).findIndex((ip) => normalize(ip) === normalize(rule.value)) + 1}`;
 }
 
 /** Deterministic body (no run timestamp) so an unchanged state never edits the issue. */
@@ -60,7 +73,7 @@ export function renderIssueBody({ cluster, mode, findings, actions, rules }) {
   if (rules.length === 0) out.push("No rules.");
   else {
     out.push("| Type | Value | Rule id | Created |", "|---|---|---|---|");
-    for (const r of rules) out.push(`| ${r.type} | ${r.value} | ${r.uuid} | ${r.created_at} |`);
+    for (const r of rules) out.push(`| ${r.type} | ${tableValue(cluster, r)} | ${r.uuid} | ${r.created_at} |`);
   }
   out.push("", "This issue is kept up to date by the sweeper and closes by itself when the cluster is clean.");
   return out.join("\n");

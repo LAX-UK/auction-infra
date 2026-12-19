@@ -14,7 +14,7 @@ output "main_tf" {
 }
 
 output "feature_settings_tf" {
-  value = file("${var.stack_dir}/feature_settings.tf")
+  value = fileexists("${var.stack_dir}/feature_settings.tf") ? file("${var.stack_dir}/feature_settings.tf") : ""
 }
 
 output "variables_tf" {
@@ -23,4 +23,12 @@ output "variables_tf" {
 
 output "outputs_tf" {
   value = file("${var.stack_dir}/outputs.tf")
+}
+
+output "cutover_settings_tf" {
+  value = fileexists("${var.stack_dir}/cutover_settings.tf") ? file("${var.stack_dir}/cutover_settings.tf") : ""
+}
+
+output "trusted_sources_tf" {
+  value = fileexists("${var.stack_dir}/trusted_sources.tf") ? file("${var.stack_dir}/trusted_sources.tf") : ""
 }

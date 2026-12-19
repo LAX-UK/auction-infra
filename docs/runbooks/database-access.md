@@ -21,6 +21,8 @@ Short operating notes for the design in `docs/design/database-trusted-sources.md
 ]
 ```
 
+Optional `standing_ips` (array of at most 5 single IPv4 addresses, `x.x.x.x` or `x.x.x.x/32`; `standingIps` is accepted too): the app's VPC egress private addresses, copied from the stack's `app_egress_ips`. When a cluster lists them, its standing rules are those `ip_addr` rules instead of the `app` rule. They are never stale and never removed, a missing one is reported (by position, never by value) and restored in enforce mode, and an `app` rule is reported as unexpected but never removed. Without `standing_ips` nothing changes. Standing addresses are left out of the prod access log and out of issue text.
+
 ### Keep `DB_ACCESS_CLUSTERS` current
 
 The variable is copied by hand, so it goes stale. Refresh it from the stack's Terraform outputs (`postgres_cluster_id`, `redis_cluster_id`, `app_id`) after every test down/up and after any app recreation. A listed cluster that no longer exists makes the sweeper fail with "the DB_ACCESS_CLUSTERS list is out of date". Follow-up: read the ids from state inside the workflow.
@@ -32,7 +34,7 @@ The variable is copied by hand, so it goes stale. Refresh it from the stack's Te
 - It runs once per environment (`test`, `prod`); each run uses that environment's token and only checks the `DB_ACCESS_CLUSTERS` entries for that environment.
 - Without the token secret in the environment, without `DB_ACCESS_CLUSTERS`, or with no entries for the environment, the run prints a notice and succeeds (prod has no token yet).
 - Each cluster gets one issue labelled `db-access`, kept up to date and closed when the cluster is clean. Prod address rules are also recorded once each on a rolling "Prod database access log" issue.
-- Report mode never writes to a cluster. Enforce mode removes address rules older than the limit by rule id, restores a missing app rule, never writes an empty list, and verifies each write by re-reading. A cluster with no rules at all is only reported.
+- Report mode never writes to a cluster. Enforce mode removes address rules older than the limit by rule id, restores a missing app rule (or missing standing addresses), never writes an empty list, and verifies each write by re-reading. A cluster with no rules at all is only reported.
 - Cost: about 1,440 Actions minutes a month once running.
 
 Switch to enforce on one environment's schedule only after a clean week of report mode: set `DB_ACCESS_SWEEPER_MODE` to `enforce`. Set it back to `report` (or delete it) to stop removals.

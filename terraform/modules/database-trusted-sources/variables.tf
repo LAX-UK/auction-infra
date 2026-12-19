@@ -11,11 +11,40 @@ variable "cluster_id" {
 
 variable "app_id" {
   type        = string
-  description = "App Platform app that is the only standing trusted source of the cluster."
+  description = "App Platform app that is the standing trusted source of the cluster while standing_ips is empty. Still required when standing_ips is set (unused for the rules then)."
 
   validation {
     condition     = length(trimspace(var.app_id)) > 0
     error_message = "app_id must not be empty: a firewall without the app rule would shut the app out."
+  }
+}
+
+variable "standing_ips" {
+  type        = list(string)
+  default     = []
+  description = "The app's VPC egress private addresses. When non-empty the standing rules are one ip_addr rule per address INSTEAD of the app rule; when empty the standing rule is the app rule. Single IPv4 addresses (x.x.x.x or x.x.x.x/32); private VPC ranges are allowed. At most 5, no duplicates. A change replaces the firewall (see the replacement window in main.tf)."
+
+  validation {
+    condition     = alltrue([for ip in var.standing_ips : can(regex("^((25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(/32)?$", ip))])
+    error_message = "standing_ips must be single IPv4 addresses (x.x.x.x or x.x.x.x/32)."
+  }
+
+  validation {
+    condition = alltrue([
+      for ip in var.standing_ips :
+      !can(regex("^(0\\.|127\\.|169\\.254\\.|22[4-9]\\.|2[3-5][0-9]\\.)", ip))
+    ])
+    error_message = "standing_ips must not hold 0/8, loopback, link-local, multicast, reserved or broadcast addresses. Private VPC ranges are allowed."
+  }
+
+  validation {
+    condition     = length(var.standing_ips) <= 5
+    error_message = "standing_ips holds the app's egress addresses; at most 5."
+  }
+
+  validation {
+    condition     = length(distinct([for ip in var.standing_ips : trimsuffix(ip, "/32")])) == length(var.standing_ips)
+    error_message = "standing_ips must not contain duplicates (an address and the same address with /32 count as one)."
   }
 }
 

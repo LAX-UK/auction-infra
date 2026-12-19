@@ -41,14 +41,14 @@ variable "repository_clone_url" {
   default = "https://github.com/LAX-UK/monorepo.git"
 }
 
-# Prebuilt-image deploys. Default "github" keeps build-on-DO so this change is inert.
-# Set to "image" only after DOCR exists and CI has pushed every image. See BOOTSTRAP.md.
 variable "app_private_network" {
   type        = bool
   default     = false
   description = "Private networking for the test app. When true, the app joins the Postgres cluster's VPC (default-lon1) and its own runtime connections (all DATABASE_URL* variables, REDIS_URL, and the in-app migrate job) use the clusters' private hostnames. Outputs and the postgresql provider used by CI keep the public hosts. Any change redeploys the app. Set back to false and apply to roll back."
 }
 
+# Prebuilt-image deploys. Default "github" keeps build-on-DO so this change is inert.
+# Set to "image" only after DOCR exists and CI has pushed every image. See BOOTSTRAP.md.
 variable "app_deploy_source" {
   type        = string
   default     = "github"
@@ -1099,6 +1099,12 @@ variable "atg_sso_return_hosts" {
   type        = string
   default     = "auctions.lax.bid"
   description = "Comma-separated hosts a white-label sign-in may return to and a sign-out may go back to."
+}
+
+variable "app_egress_ips" {
+  type        = list(string)
+  default     = []
+  description = "The app's VPC egress private addresses, read after the app joins the VPC (app_private_network = true). Used as the database firewalls' standing rule in place of the app rule. Empty keeps the app rule. Has no effect while the firewalls are switched off."
 }
 
 variable "bootstrap_trusted_ips" {

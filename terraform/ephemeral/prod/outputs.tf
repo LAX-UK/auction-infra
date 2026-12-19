@@ -31,10 +31,11 @@ output "postgres_cluster_id" {
 output "redis_cluster_id" {
   value = module.redis.id
 }
-# What each cluster's firewall will hold once database-trusted-sources is wired on: the app only.
+# What each cluster's firewall will hold once database-trusted-sources is wired on: the app rule, or
+# the app's egress address rules when app_egress_ips is set.
 output "standing_trusted_sources" {
   value = {
-    postgres = [{ type = "app", value = module.app.id }]
-    redis    = [{ type = "app", value = module.app.id }]
+    postgres = module.postgres_trusted_sources.standing_rules
+    redis    = module.redis_trusted_sources.standing_rules
   }
 }
