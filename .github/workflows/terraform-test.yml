@@ -36,6 +36,13 @@ jobs:
           grep -Eq '\^\[0-9a-f\]\{40\}\$' variables.tf
           terraform init -backend=false -input=false
           terraform validate
+      - name: Private network switch contract (test stack)
+        if: matrix.env == 'test'
+        working-directory: terraform/ephemeral/test
+        run: |
+          set -euo pipefail
+          terraform fmt -check private-network.tftest.hcl ../../modules/stack-source/main.tf ../../modules/postgres-cluster/outputs.tf ../../modules/redis-cluster/outputs.tf
+          terraform test -filter=private-network.tftest.hcl
       - name: Art-identity ingress prefix contract
         if: matrix.env == 'test'
         working-directory: terraform/ephemeral/test

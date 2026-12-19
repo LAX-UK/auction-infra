@@ -16,3 +16,11 @@ output "main_tf" {
 output "feature_settings_tf" {
   value = file("${var.stack_dir}/feature_settings.tf")
 }
+
+output "variables_tf" {
+  value = file("${var.stack_dir}/variables.tf")
+}
+
+output "outputs_tf" {
+  value = file("${var.stack_dir}/outputs.tf")
+}
