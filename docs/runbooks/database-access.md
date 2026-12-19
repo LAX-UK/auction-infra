@@ -63,8 +63,9 @@ scripts/db-access break-glass test --open --confirm-open-all
 
 - Every action prints what it will do and asks first; `--yes` skips the question. Tokens are never printed.
 - Prod needs `--reason` and `--owner-approved` (the owner approved it beforehand). Openings are recorded on the prod access issue.
-- `close` never empties the rule list. `break-glass --restore-app` re-adds the app rule. `--open` removes every rule (back to the unlocked state); use it only if the cause is unclear, raise a P0 issue and re-lock afterwards.
+- `close` never empties the rule list. `break-glass --restore-app` re-adds the app rule (or the missing egress rules, see below). `--open` removes every rule (back to the unlocked state); use it only if the cause is unclear, raise a P0 issue and re-lock afterwards.
 - An opened rule is removed by the sweeper after 3 hours if you forget it.
+- When the app uses the VPC, the script finds its private egress addresses with `doctl apps get` (so the token needs read access to apps) and treats those address rules as the standing rules: `open` proceeds when the app rule or every egress rule is present, `status` shows them as "app egress address (value not shown)" and `break-glass --restore-app` re-adds any missing one. The addresses are never printed or posted to the issue. If the app cannot be read, the command stops without changing anything. Without a VPC the app rule is used as before.
 
 ## To verify at T2 (not assumed)
 

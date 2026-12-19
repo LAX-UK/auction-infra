@@ -18,6 +18,11 @@ PROD_APP=75d5c372-a4a6-4e06-ace7-e26a0743d8f6
 cat >"$WORK/bin/doctl" <<'FAKE'
 #!/usr/bin/env bash
 set -euo pipefail
+if [ "$1 $2" = "apps get" ]; then
+  [ -z "${FAKE_FAIL_APP:-}" ] || { echo "boom" >&2; exit 1; }
+  if [ -f "$FAKE_DIR/app-$3.json" ]; then cat "$FAKE_DIR/app-$3.json"; else echo "[{\"id\":\"$3\"}]"; fi
+  exit 0
+fi
 [ "$1 $2" = "databases firewalls" ] || { echo "unexpected doctl call: $*" >&2; exit 9; }
 action="$3"; id="$4"; file="$FAKE_DIR/$id.json"
 [ -f "$file" ] || echo '[]' >"$file"
@@ -210,5 +215,81 @@ reset; seed "$PROD_ID" "[$(app_rule "$PROD_APP")]"
 FAKE_NO_ISSUE=1 run open prod postgres --yes --reason "why" --owner-approved
 expect_rc 0 "prod open without issue"; grep -q "issue create" "$FAKE_DIR/gh.log" || fail "creates the rolling issue"; ok
 grep -q "issue comment 9" "$FAKE_DIR/gh.log" || fail "comments on the created issue"; ok
+
+# ---- apps that reach their databases over the VPC: egress rules are standing ----
+# Documentation addresses only.
+EG=10.114.0.5
+EG2=10.114.0.6
+seed_app() { echo "$2" >"$FAKE_DIR/app-$1.json"; }
+eg_rule() { printf '{"uuid":"%s","type":"ip_addr","value":"%s","created_at":"2026-11-01T00:00:00Z"}' "$1" "$2"; }
+app_with() { printf '[{"id":"x","vpc":{"egress_ips":%s}}]' "$1"; }
+
+# open: an egress rule alone is enough (object form, /32 on the rule)
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG/32")]"; seed_app "$APP" "$(app_with "[{\"ip\":\"$EG\"}]")"
+run open test postgres --yes
+expect_rc 0 "open with egress rule only"; refute_out "$EG" "open never prints the egress address"; ok
+[ "$(rules_len "$TEST_ID")" = 2 ] || fail "open adds one rule in egress mode"; ok
+# plain string entries and a bare rule value
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG")]"; seed_app "$APP" "$(app_with "[\"$EG/32\"]")"
+run open test postgres --yes
+expect_rc 0 "open with string entry and bare rule"; ok
+# every egress address must be present
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG")]"; seed_app "$APP" "$(app_with "[\"$EG\",\"$EG2\"]")"
+run open test postgres --yes
+expect_rc 1 "open with one egress rule missing"; expect_out "egress address rule is missing" "names the kind"
+refute_out "$EG" "error never prints an address"; ok
+[ "$(rules_len "$TEST_ID")" = 1 ] || fail "nothing written when the egress set is incomplete"; ok
+# the app rule alone still admits open, even in egress mode
+reset; seed "$TEST_ID" "[$(app_rule "$APP")]"; seed_app "$APP" "$(app_with "[\"$EG\"]")"
+run open test postgres --yes
+expect_rc 0 "app rule still accepted by open"; ok
+# public addresses are ignored: today's behaviour
+reset; seed "$TEST_ID" "[$(eg_rule e1 198.51.100.1)]"; seed_app "$APP" "$(app_with "[\"198.51.100.1\"]")"
+run open test postgres --yes
+expect_rc 1 "public egress entry ignored"; expect_out "standing app rule is missing" "old message"; ok
+# no VPC at all: today's behaviour
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG")]"; seed_app "$APP" '[{"id":"x"}]'
+run open test postgres --yes
+expect_rc 1 "app without a VPC keeps app-rule behaviour"; expect_out "standing app rule is missing" "old message"; ok
+# an unreadable app is not "no egress"
+FAKE_FAIL_APP=1 run open test postgres --yes
+expect_rc 1 "app read failure"; expect_out "could not read the egress" "explicit failure"; ok
+
+# status: egress rules are standing and never shown
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG/32"),$(app_rule "$APP")]"; seed "$TEST_KV" '[]'
+seed_app "$APP" "$(app_with "[{\"ip\":\"$EG\"}]")"
+run status test
+expect_rc 0 "status in egress mode"; expect_out "app egress address (value not shown)" "label"; expect_out "standing" "standing"
+refute_out "$EG" "status never prints the egress address"; refute_out "warning" "no warning when complete"
+expect_out "does not admit the app" "app rule flagged"; ok
+reset; seed "$TEST_ID" "[$(app_rule "$APP")]"; seed "$TEST_KV" '[]'; seed_app "$APP" "$(app_with "[\"$EG\"]")"
+run status test
+expect_out "egress address rule is missing" "missing warning"; refute_out "$EG" "no address in warning"; ok
+
+# break-glass --restore-app in egress mode
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG")]"; seed_app "$APP" "$(app_with "[\"$EG\",\"$EG2\"]")"
+run break-glass test postgres --restore-app --yes
+expect_rc 0 "restore egress"; refute_out "$EG" "restore never prints an address"; expect_out "values not shown" "prompt"
+[ "$(rules_len "$TEST_ID")" = 2 ] || fail "only the missing address is added"
+jq -e 'any(.[]; .type == "ip_addr" and .value == "10.114.0.6") and (any(.[]; .type == "app") | not)' "$FAKE_DIR/$TEST_ID.json" >/dev/null || fail "egress rule restored, no app rule"; ok
+run break-glass test postgres --restore-app --yes
+expect_out "already present" "idempotent in egress mode"; [ "$(rules_len "$TEST_ID")" = 2 ] || fail "no duplicate"; ok
+# prod: recorded on the issue without the address
+reset; seed "$PROD_ID" "[$(eg_rule e1 198.51.100.7)]"; seed_app "$PROD_APP" "$(app_with "[\"$EG\"]")"
+run break-glass prod postgres --restore-app --yes --reason "restore egress" --owner-approved
+expect_rc 0 "prod restore egress"; grep -q "issue comment 7" "$FAKE_DIR/gh.log" || fail "recorded"
+grep -q "$EG" "$FAKE_DIR/gh.log" && fail "issue text must not carry the address"; ok
+# unreadable app: no restore
+reset; seed "$TEST_ID" "[$(eg_rule e1 198.51.100.7)]"
+FAKE_FAIL_APP=1 run break-glass test postgres --restore-app --yes
+expect_rc 1 "restore with unreadable app"; [ "$(rules_len "$TEST_ID")" = 1 ] || fail "nothing written"; ok
+# --open removes the egress rule last
+reset; seed "$TEST_ID" "[$(eg_rule e1 "$EG/32"),
+ {\"uuid\":\"a1\",\"type\":\"ip_addr\",\"value\":\"198.51.100.2/32\",\"created_at\":\"2026-12-04T10:00:00Z\"}]"
+seed_app "$APP" "$(app_with "[\"$EG\"]")"
+run break-glass test postgres --open --confirm-open-all --yes
+expect_rc 0 "open all in egress mode"
+removes="$(grep ' remove ' "$FAKE_DIR/calls.log" | grep "$TEST_ID" | tail -2 | awk '{print $NF}' | tr '\n' ' ')"
+[ "$removes" = "a1 e1 " ] || fail "egress rule must be removed last, got: $removes"; ok
 
 echo "db-access tests: $pass checks passed"
